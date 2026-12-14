@@ -2,15 +2,12 @@
 // One moving camera and a shallow reflected pass keep water, lamp-light and
 // the interactive orbit in agreement. No photographic plates are needed.
 import * as T from './vendor/three.module.js'
+import {gathering} from './welcome.js'
+import {mooring,onboard,ferryman} from './voyage.js'
 
+import {shape,snow,timber,dark,stone,iron,gold,vec,clamp,mix,ease,rng} from './geometry.js'
+import {tree,house,skiff,crew,lamp,ferrymanHead} from './details.js'
 const {sin,cos,PI,sqrt,exp}=Math, tau=PI*2
-const mix=(a,b,x)=>a+(b-a)*x
-const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
-function ease(a,b,t){let q=clamp((t-a)/(b-a));return q*q*(3-2*q)}
-const vec=(...p)=>new T.Vector3(...p)
-function rng(seed) {
- return ()=>{let v=seed+=0x6d2b79f5;v=Math.imul(v^v>>>15,v|1);v^=v+Math.imul(v^v>>>7,v|61);return ((v^v>>>14)>>>0)/4294967296}
-}
 function noiseMap(random){
  let buf=new Uint8Array(256*256)
  for(let i=0;i<buf.length;i++) buf[i]=random()*256
@@ -49,7 +46,7 @@ float fractal(vec2 p){
 }
 float paper(){
  vec2 p=gl_FragCoord.xy;
- return (texture(grain,p/256.).r+texture(grain,p/112.).r-1.)*.038;
+ return (texture(grain,p/256.).r+texture(grain,p/112.).r-1.)*.016;
 }`
 const skyFrag=library+`
 uniform sampler2D ridges;
@@ -84,205 +81,270 @@ uniform float onBoat;
 varying vec3 pos;
 varying vec4 coord;
 float bell(float x){return exp(-x*x);}
+// A lamp breaks up into glints along the viewer-light axis, as small tilted
+// patches of the lake reflect the flame. The broad lobe sits behind the core.
 float streak(vec2 point,vec2 n,float power) {
  vec2 eye=cameraPosition.xz-point;
  float depth=length(eye);
  vec2 u=eye/max(depth,.01),v=pos.xz-point;
  float side=dot(v,vec2(u.y,-u.x)),z=dot(v,u);
- float width=.09+abs(z)*.019;
- return power*bell((side+n.x*width*1.7)/width)*exp(-abs(z)/(.24*depth+.1))
- *smoothstep(-.1,.2,z)*smoothstep(-.26,.57,n.y+.17);
+ float width=.105+.018*abs(z);
+ float k=side/width+1.47*n.x;
+ float base=exp(-abs(z)/(.205*depth+.3))*smoothstep(-.38,.65,z);
+ float fire=.13*bell(k*.56)+bell(k)*(.09+smoothstep(-.25,.69,n.y+.11));
+ return power*base*fire;
 }
 void main(){
  vec2 r=pos.xz,dir=cameraPosition.xz-r;
  float len=length(dir),dip=atan(cameraPosition.y,len);
  vec2 uv=coord.xy/coord.w*.5+.5;
+ float distanceFade=1.-smoothstep(39.,195.,len);
  float rip=fractal(r*vec2(.42,1.6)+vec2(seconds*.18,.21*seconds));
  float chop=noise2(r*vec2(5.,22.)+vec2(.3,seconds*.64+rip*1.8));
  float wave=fractal(r*vec2(1.61,8.)-vec2(seconds*.55,seconds*.38));
+ // Crossing sets of capillary waves: prefer the one facing the viewer,
+ // without rotating either field when the visitor looks out from the bow.
+ float crosswind=smoothstep(.22,.86,abs(dir.x)/max(len,.01));
+ float surface=noise2(r.yx*vec2(1.95,9.3)-vec2(seconds*.11,seconds*.45));
+ wave=mix(wave,surface,crosswind*.91);
  vec2 b=r-hull;
- float wake=abs(b.y+.2*b.x)-.39+.21*b.x;
- float foam=onBoat*bell(wake/(.2+.026*abs(b.x)))*sin(22.*wake+rip*2.+seconds*2.7)*smoothstep(0.,.9,-b.x)*exp(-abs(b.x)*.09);
- vec2 n=vec2(rip*.42+chop*.36,wave*.76+rip*.44+chop*.46+foam*.45);
- float distanceFade=1.-smoothstep(39.,195.,len);
- vec3 image=texture(reflection,uv+n*vec2(.007,.033)*(.33+.67*distanceFade)).rgb;
- vec3 tint=mist-vec3(.31,.32,.303)*(.82+pale*.26)*smoothstep(0.,.55,dip);
+ vec2 f=normalize(lamp-hull+vec2(.0001));
+ vec2 keel=vec2(dot(f,b),dot(f,vec2(-b.y,b.x)));
+ float wake=abs(keel.y)-.42+.18*keel.x;
+ float foam=onBoat*bell(wake/(.25+.042*abs(keel.x)))*sin(22.*wake+rip*1.8+seconds*2.7)*smoothstep(0.,.9,-keel.x)*exp(-abs(keel.x)*.125);
+ // Two overlapping rings grow and die where the scull enters the water.
+ vec2 fromBlade=keel-vec2(-2.42,-1.82);
+ float rings=0.;
+ for(int i=0;i<2;i++){
+  float phase=fract(.187*seconds+.5*float(i));
+  float dist=length(fromBlade+vec2(phase*3.35,.0));
+  float x=dist-phase*2.2;
+  rings+=bell(x/(.115+.25*phase))*cos(x*34.+rip*.28)*smoothstep(0.,.07,phase)*(1.-smoothstep(.14,.61,phase));
+ }
+ float disturbed=foam*.39+rings*onBoat*.47;
+ vec2 n=vec2(rip*.43+chop*.24,wave*.76+rip*.44+chop*.46+disturbed);
+ // Compress ripple displacement towards the horizon. A depth-independent
+ // offset used to cut little gaps through the underside of the skiff.
+ float rippleScale=mix(.23,1.,smoothstep(.01,.33,dip));
+ vec2 offset=n*vec2(.0078,.037)*rippleScale*(.36+.64*distanceFade);
+ vec3 image=texture(reflection,clamp(uv+offset,.001,.999)).rgb;
+ float fade=smoothstep(.0,.52,dip);
+ vec3 tint=mist-vec3(.29,.315,.308)*(.915+pale*.21)*fade;
  float shimmer=fractal(r*.078+seconds*.014);
- vec3 c=mix(tint,image,mix(.53,.28,smoothstep(.05,.54,dip)));
- c+=.061*shimmer+.042*rip+.03*wave+.056*foam;
- c+=vec3(.095,.114,.12)*smoothstep(.47,1.,wave+chop*.48+foam*.4);
- c+=vec3(1.,.55,.17)*(onBoat*streak(lamp,n,.69)+streak(vec2(12.,-22.),n,.33)+(1.-onBoat)*streak(vec2(-33.,5.),n,.23));
- c*=1.-onBoat*.44*bell(b.x/2.96)*bell((b.y+.2*b.x)/.71);
+ vec3 c=mix(tint,image,mix(.61,.28,fade));
+ c+=.048*shimmer+.032*rip+.025*wave+.072*disturbed;
+ float crest=wave+.65*chop+.83*disturbed;
+ c+=vec3(.082,.113,.13)*smoothstep(.40,.91,crest);
+ c*=1.-.23*(1.-pale)*smoothstep(.012,.33,dip);
+ c+=vec3(1.,.567,.218)*(onBoat*streak(lamp,n,.88)+streak(vec2(12.,-22.),n,.37)+(1.-onBoat)*streak(vec2(-33.,5.),n,.32));
+ c*=1.-onBoat*.55*bell(keel.x/3.02)*bell(keel.y/.77);
  c=mix(c,mist,smoothstep(0.,1.,1.-distanceFade)*.87);
  gl_FragColor=vec4(c+paper(),1.);
 }`
 const vertex=`
 attribute vec4 pigment;
 varying vec4 ink;
-varying vec3 pos,norm;
+varying vec3 pos,norm,local;
 void main(){
  ink=pigment;
+ local=position;
  pos=(modelMatrix*vec4(position,1.)).xyz;
  norm=mat3(modelMatrix)*normal;
  gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
 }`
 const modelFrag=library+`
 varying vec4 ink;
-varying vec3 pos,norm;
-uniform vec3 lightPos;
+varying vec3 pos,norm,local;
+uniform vec3 lightPos,stovePos;
+uniform float onBoat;
+uniform vec3 boatman;
+// Fade each thread independently at its Nyquist limit.
+float silk(float f){return cos(f*6.283185)*(1.-smoothstep(.19,.51,fwidth(f)));}
 void main(){
  vec3 n=normalize(norm)*(gl_FrontFacing?1.:-1.);
  float depth=length(cameraPosition-pos);
- vec3 view=(cameraPosition-pos)/depth;
- float key=.62+.37*dot(n,vec3(-.34,.89,.29))+.1*max(0.,dot(view,n));
- float texturePoint=fractal((pos.xy+pos.zy*vec2(.72,.36))*12.);
- float rough=noise2((pos.xy+pos.zy)*171.)*.106+texturePoint*.078;
- vec3 c=ink.rgb*(vec3(.77,.88,1.)*key+rough+.23*pale);
- float fire=.99+.031*sin(seconds*4.7)+.019*sin(9.*seconds);
+ vec3 view=(cameraPosition-pos)/max(depth,.001);
+ vec3 moon=normalize(vec3(-.52,.74,.421));
+ float diffuse=clamp(dot(n,moon),0.,1.);
+ float facing=clamp(dot(view,n),0.,1.);
+ float rim=pow(1.-facing,3.);
+ float nearby=1.-smoothstep(7.,22.,depth);
+ // Local coordinates keep snow, grain and fibres attached to the moving props.
+ vec2 trace=local.xy+local.zz*vec2(.71,.53);
+ float paperNoise=fractal(trace*9.2);
+ float grainy=noise2(trace*166.);
+ float fire=.986+.026*sin(seconds*4.7)+.017*sin(9.*seconds);
  vec3 l=lightPos-pos;
- c+=vec3(.92,.41,.107)*fire*(.21+max(dot(n,normalize(l)),0.))/(1.+7.*dot(l,l));
- if(ink.a>0.) c=mix(c,ink.rgb*(.66+.42*max(.0,dot(n,view))+.26*texturePoint+rough)*fire,ink.a);
- float fog=1.-exp(-max(.0,depth-4.)*(.006+wash*.018)*(1.0+.6*exp(-max(pos.y,0.)*.71)));
+ float l2=dot(l,l);
+ float lampFacing=clamp(dot(n,l)*inversesqrt(max(l2,.0001)),.0,1.);
+ vec3 glow=vec3(1.,.518,.216)*fire;
+ float wind=clamp((pos.y-.07)*3.,0.,1.);
+ vec3 keyColor=mix(vec3(.37,.49,.64),vec3(.81,.921,1.05),.13+.87*diffuse);
+ vec3 c=ink.rgb*(keyColor+grainy*.075+paperNoise*.062+.24*pale);
+ float highlight=pow(max(.0,dot(n,normalize(moon+view))),18.);
+ float frost=smoothstep(.64,.76,ink.b)*smoothstep(.58,.7,ink.r);
+ if(ink.a>1.25){
+  float ember=.56+.25*sin(1.7*seconds)+.21*sin(2.23*seconds+17.*local.x);
+  c=mix(vec3(.72,.166,.03),vec3(1.2,.685,.26),ember+.5*paperNoise+.41*grainy);
+ }else if(ink.a>1.15){
+  // Transmitted lantern light falls off vertically, revealing the ribs and
+  // woven silk against the brightest part of the mantle.
+  float edge=length(local.y+.526)/.342;
+  float angle=atan(local.z,local.x);
+  vec2 fibre=vec2(angle*.202,local.y);
+  float threads=silk(fibre.x*317.+.1*grainy)*.029+silk(fibre.y*393.)*.019;
+  float pulp=fractal(fibre*vec2(62.,104.))*.14+paperNoise*.082+grainy*.17;
+  float band=cos(local.y*223.)*.019+cos(angle*23.)*.015;
+  float core=clamp(.146+.784*sqrt(facing)-.59*edge*edge+pulp+threads+band,.0,1.);
+  c=mix(vec3(.67,.219,.059),vec3(1.,.978,.747),core);
+  c.r+=.26*core;
+  c*=.985+.015*fire;
+ }else if(ink.a>1.04){
+  // Amber mulberry paper is brightest below the centre of each lattice.
+  float span=abs(local.z)>1.65?local.x:local.z;
+  float x=span-.93*floor(span/.93+.5);
+  float y=local.y-1.53;
+  float pool=.62*exp(-2.1*x*x-2.7*y*y)+.13*cos(span*2.4);
+  float veins=fractal(vec2(span,local.y)*vec2(28.,39.))*.125+grainy*.154;
+  c=mix(vec3(.677,.237,.077),vec3(1.13,.759,.39),.285+pool+veins+.083*paperNoise);
+  c*=fire*mix(.78,1.,sqrt(facing));
+ }else if(ink.a>.0){
+  c=mix(c,ink.rgb*(.64+.43*max(.0,dot(n,view))+.16*paperNoise+grainy*.078)*fire,min(ink.a,1.));
+ }else{
+  // Dark glaze on a tile is mostly diffuse, with a cold, chipped rim.
+  if(ink.a<-.4){
+   float glint=pow(max(0.,dot(n,normalize(moon+view))),72.);
+   float mineral=fractal(trace*112.);
+   float chips=.82+min(.2,grainy*.49+.23*mineral);
+   if(ink.a< -1.5){
+    // Frosted edges, a clear core and thin internal striations.
+    float needles=fractal(trace*vec2(670.,18.));
+    float shear=clamp(abs(dot(view,n))+.18*needles,0.,1.);
+    float sparkle=pow(max(0.,1.-abs(shear-.74)),20.);
+    float milk=.27+.24*diffuse+.35*rim+.25*sparkle+.13*needles;
+    c=mix(vec3(.053,.154,.212),vec3(.728,.891,.99),milk);
+    c+=vec3(.61,.8,.97)*(.28*glint+.32*highlight);
+    c+=glow*.12*pow(shear,3.);
+   }else{
+    c=ink.rgb*(vec3(.414,.568,.672)*(.55+.76*diffuse)+.18*mineral+.111*grainy);
+    c+=vec3(.46,.632,.82)*chips*(.185*rim+.42*glint+.219*highlight);
+    c+=vec3(.016,.029,.046)*diffuse;
+   }
+  }else if(frost>.45){
+   // Cool diffuse scatter and small crystallites on sheltered snow.
+   // Three projections prevent elongated streaks along the snowy rafters.
+   vec3 wt=n*n;
+   float fluff=dot(wt,vec3(noise2(local.zy*104.),noise2(local.xz*104.),noise2(local.xy*104.)));
+   float micro=dot(wt,vec3(noise2(local.zy*411.),noise2(local.xz*411.),noise2(local.xy*411.)));
+   vec3 diffuseSnow=mix(vec3(.31,.414,.538),vec3(.815,.88,.931),clamp(.04+.75*diffuse+.12*n.y,.0,1.));
+   c=diffuseSnow+.054*paperNoise+.106*fluff+.126*micro+.097*pale+.066*rim;
+   float crystals=smoothstep(.38,.48,noise2(trace*813.));
+   c+=vec3(.81,.92,1.)*crystals*(.16+.55*highlight);
+  }else{
+   float fibre=fractal(trace*vec2(4.,58.)+paperNoise*.21);
+   float pores=noise2(trace*vec2(14.,741.)+.4*fibre);
+   c*=.851+.211*fibre+.096*grainy+.185*pores;
+   c+=vec3(.54,.716,.827)*(.042*highlight+.115*rim)*nearby;
+   c*=.63+.37*wind;
+  }
+  // Warm bounce on adjacent skin, wooden uprights, and the snow on the sill.
+  float lit=(.093+.98*lampFacing)/(1.+4.11*l2);
+  // The hand warmer underlights the scholar's wrists, chin and collar.
+  vec3 heater=stovePos-pos;
+  float warmth=onBoat*max(0.,.24+dot(n,heater)*inversesqrt(.002+dot(heater,heater)));
+  c+=vec3(.43,.128,.041)*warmth/(1.+35.*dot(heater,heater));
+  if(onBoat<.5){
+   float dy=max(.0,abs(pos.y-1.65)-.72);
+   float dx=max(.0,abs(pos.x+33.)-2.32);
+   float dz=abs(abs(pos.z-5.)-1.75);
+   lit=(.115+.115*max(-n.y,0.))/(1.+5.6*(dx*dx+dy*dy+dz*dz));
+  }
+  // Warm reflection under the brim, screened outside the helmsman's face.
+  vec3 cheek=pos-boatman;
+  float underHat=onBoat*(1.-smoothstep(.024,.139,dot(cheek,cheek)));
+  c+=vec3(.113,.062,.034)*underHat*(.52+.68*max(0.,facing-.4*n.y));
+  // A low light in the pavilion spills out through the bay facing the boat.
+  vec3 coals=vec3(12.,1.23,-22.)-pos;
+  float d2=dot(coals,coals);
+  if(d2<10.){
+   float face=max(0.,dot(n,coals)*inversesqrt(.001+d2));
+   vec3 warmth=vec3(1.,.425,.15)*fire;
+   c+=warmth*(.058+.73*face)/(1.+3.85*d2);
+   c+=warmth*.045*(1.-smoothstep(1.8,3.15,length(coals)));
+  }
+  c+=glow*lit*mix(.925,.54,frost);
+ }
+ float fog=1.-exp(-max(.0,depth-4.)*(.0065+wash*.018)*(1.0+.6*exp(-max(pos.y,0.)*.71)));
  float bridgeHaze=(1.-smoothstep(4.,7.,abs(pos.z+55.)))*(.23+.61*smoothstep(21.,48.,abs(pos.x+22.)));
  fog=mix(fog,1.,bridgeHaze);
- c=mix(c,mist,clamp(fog+.014*texturePoint,0.,1.));
+ c=mix(c,mist,clamp(fog+.014*paperNoise,0.,1.));
  gl_FragColor=vec4(c+paper(),1.);
 }`
-const snow=0xcbdbe5, timber=0x563934, dark=0x28262c, stone=0x555864, iron=0x383441, gold=0xb48a5c
-// Small indexed surfaces. All unmoving trim is combined into one draw per
-// landmark. The moving pieces (boat, scull and swinging paper light) are local.
-function shape(parent,mat,build){
- const xyz=[],ink=[],ids=[]
- const point=(p,c,e=0)=>{xyz.push(...p);ink.push((c>>16)/255,(c>>8&255)/255,(c&255)/255,e)}
- function grid(n,m,f,c,e=0){
-  for(let j=0;j<=m;j++)for(let i=0;i<=n;i++){
-   let k=xyz.length/3
-   point(f(i/n,j/m),typeof c==='function'?c(i/n,j/m):c,e)
-   if(i*j) ids.push(k-n-2,k-n-1,k,k-n-2,k,k-1)
-  }
- }
- function rod(A,B,r,s,c,N=8,e=0){
-  let a=vec(...A),d=vec(...B).sub(a),w=d.clone().normalize()
-  let u=vec(0,Math.abs(w.y)<.95?1:0,1).cross(w).normalize(),v=w.clone().cross(u)
-  grid(N,1,(x,y)=>a.clone().addScaledVector(d,y).addScaledVector(u,cos(tau*x)*mix(r,s,y)).addScaledVector(v,sin(tau*x)*mix(r,s,y)).toArray(),c,e)
- }
- function box(x,y,z,w,h,d,c,e=0){
-  for(let i=0;i<3;i++)for(let b of [-1,1]){
-   let p=[x,y,z],size=[w,h,d],j=(i+1)%3,k=(i+2)%3
-   grid(1,1,(u,v)=>{let q=p.slice();q[i]+=b*size[i]/2;q[j]+=(u-.5)*size[j];q[k]+=(v-.5)*size[k];return q},c,e)
-  }
- }
- function orb(x,y,z,w,h,d,c,e=0,N=12){
-  grid(N,N/2,(u,v)=>[x+w*cos(tau*u)*sin(PI*v),y+h*cos(PI*v),z+d*sin(tau*u)*sin(PI*v)],c,e)
- }
- build({grid,rod,box,orb})
- const geo=new T.BufferGeometry()
- geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3)); geo.setAttribute('pigment',new T.Float32BufferAttribute(ink,4))
- geo.setIndex(ids);geo.computeVertexNormals()
- const mesh=new T.Mesh(geo,mat)
- parent.add(mesh)
- return mesh
-}
-function tree(g,R,x,y,z,h){
- function branch(x,y,z,dx,dy,dz,r,n){
-  const tip=[x+dx,y+dy,z+dz]
-  g.rod([x,y,z],tip,r,r*.7,dark,5)
-  if(n>0)g.rod([x,y+r*.74,z], [tip[0],tip[1]+r*.66,tip[2]],r*.6,r*.55,snow,5)
-  if(n===0)return
-  for(let i=0;i<(n>3?2:3);i++){
-   const a=R()*tau,d= .377*h*.713**(7-n)*(i?.77:1)
-   branch(...tip,dx*.51+cos(a)*d,dy*.43+d*(R()-.23),dz*.51+sin(a)*d*.52,r*(i?.55:.681),n-1)
-  }
- }
- branch(x,y,z,-h*.096,h*.37,.1,h*.031,6)
-}
-function house(g,R){
- const {box,rod,orb,grid}=g
- box(0,.14,0,6,.43,4.85,stone)
- box(0,.38,0,6.2,.1,5,snow)
- box(0,1.63,0,4.7,2.37,3.4,dark)
- for(let side of [-1,1]){
-  const z=side*1.74
-  for(let i=-2;i<=2;i++) {
-   let x=i*.93
-   box(x,1.65,z,.82,1.51,.06,0xffac66,1)
-   for(let j=-1;j<2;j++)box(x+j*.267,1.65,z+side*.044,.022,1.51,.024,timber)
-   for(let j=-2;j<=2;j++){
-    let y=1.65+j*.291
-    box(x,y,z+side*.044,.82,.018,.021,timber)
-    for(let off of [-.133,.133])for(let b of [-1,1]) {
-     rod([x+off-b*.128,y,z+side*.053],[x+off,y+.132,z+side*.053],.011,.011,timber,5)
-     rod([x+off-b*.128,y,z+side*.053],[x+off,y-.132,z+side*.053],.011,.011,timber,5)
-    }
-   }
-   box(x+.46,1.63,z+.08*side,.1,2.4,.18,timber)
-   for(let k of [-1,1])box(x,1.65+.77*k,z+side*.04,.92,.072,.18,timber)
-  }
-  for(let k=0;k<4;k++)box(0,2.61+.13*k,.03*k*side,5.18+.16*k,.123,3.86+.19*k,k%2?timber:dark)
-  for(let x of [-2.8,2.8]){
-   rod([x,-.09,z*1.42],[x,.77,z*1.42],.091,.084,timber)
-   orb(x,.773,z*1.42,.11,.049,.11,snow)
-  }
-  const roof=(x,v)=>[x,4.31-1.96*v+.59*v*v+.29*(x/3)**6*v,v*2.65*side]
-  grid(40,12,(u,v)=>roof(6.1*(u-.5),v),snow)
-  for(let i=-17;i<=17;i++){
-   let x=i*.178
-   grid(12,16,(u,v)=>{const p=roof(x,v);p[0]+=.068*cos(u*tau);p[1]+=.067*sin(u*tau);return p},snow)
-   const [,y,z1]=roof(x,1)
-   rod([x,y-.075,z1],[x,y-.075,z1+side*.072],.084,.082,iron,14)
-   orb(x,y-.075,z1+side*.075,.075,.075,.016,0x46505c)
-   for(let j=0;j<7;j++)orb(x+.046*cos(tau*j/7),y-.075+.045*sin(tau*j/7),z1+side*.087,.014,.018,.007,iron,0,6)
-   orb(x,y,z1,.096,.062+R()*.04,.066,snow)
-   if(R()<.5)rod([x,y-.137,z1],[x,y-.16-R()*.23,z1],.015,.002,0x85a3b4)
-  }
-  rod([-3,3.12,side*2.53],[3,3.12,side*2.53],.107,.104,timber,10)
- }
- for(let s of [-1,1]){
-  grid(26,1,(u,v)=>[s*2.44,mix(2.88,4.29-3.92*Math.abs(u-.5)+2.36*(u-.5)**2,v),5.27*(u-.5)],timber)
-  for(let t of [-1,1]) for(let j=0;j<14;j++){
-   const p=u=>[s*3.021,4.31-1.96*u+.59*u*u+.29*u,2.65*t*u]
-   rod(p(j/14),p((j+1)/14),.116,.117,iron,12)
-   rod(p(j/14).map((q,k)=>k===1?q+.088:q),p((j+1)/14).map((q,k)=>k===1?q+.088:q),.095,.097,snow,12)
-  }
-  for(let j=-2;j<=2;j++){
-   let z=j*.633
-   box(s*2.38,1.65,z,.038,1.46,.527,0xec8b48,.87)
-   for(let k=-1;k<=1;k++)box(s*2.418,1.65,z+k*.167,.042,1.47,.041,timber)
-   for(let k=-3;k<=3;k++)box(s*2.418,1.65+k*.21,z,.046,.029,.63,timber)
-   box(s*2.4,1.53,z+.315,.12,2.27,.084,timber)
-  }
- }
- for(let i=0;i<3;i++){
-  box(0,.32-.14*i,2.68+i*.27,5.12+i*.33,.19,.29,stone)
-  box(0,.43-.14*i,2.68+i*.27,5.14+i*.33,.07,.31,snow)
- }
- tree(g,R,3.17,.31,-4.86,5.87)
- tree(g,R,-3.91,.21,-3.88,3.79)
- for(let i=0;i<31;i++){
-  const x=-4.5+(i%11)*.91,z=-3.09-.81*(i%3),h=.31+.129*sin(i*120)
-  orb(x,.049,z,.901,h,.881,stone,0,10)
-  orb(x,h*.74,z,.871,.193,.868,snow,0,10)
- }
-}
 function island(g,R) {
  const {box,orb,rod,grid}=g
  for(let i=0;i<165;i++){
   let a=tau*R(),r=3.2+R()*1.86,x=r*cos(a),z=r*sin(a),y=.03+.5*R()*(5.3-r)
-  orb(x,y*.45,z,.65,y*.66,.56,stone,0,8)
-  orb(x,y*.77,z,.64,.29,.55,snow,0,8)
+  // Leave a channel to the stone stair. Vary the cap and outcrop
+  // together, so the edge of the snow follows the stone below.
+  if(x<0&&Math.abs(z*.924+x*.383)<1.03)continue
+  const tilt=.17*sin(i*17.27), ry=y*.6+.044,top=y*.47
+  const radius=(u,v)=>1+.17*cos(3*u+2*i+v*.3)+.124*cos(5*u-6*i)+.07*cos(9*u+v)
+  const rock=(u,v,cap)=>{
+   u*=tau
+   const h=cap?.33+.67*v:v*1.38-.38
+   const s=radius(u,v)*Math.pow(Math.max(0,1-h*h),cap?.41:.26)*(cap?1.016:1)
+   return [x+.63*s*sin(u),top+h*ry+s*tilt*cos(u)+(cap?.083+.03*sin(4*u)*s:0),z+.53*s*cos(u)]
+  }
+  grid(10,4,(u,v)=>rock(u,v,false),i%2?stone:0x454953)
+  grid(12,5,(u,v)=>rock(u,v,true),snow)
  }
  for(let [x,z,h] of [[-3.25,-.9,3.35],[3.8,-.91,5.3],[2.71,-3.2,3.2]]) tree(g,R,x,.7,z,h)
  for(let i=0;i<4;i++)rod([0,i*.22,0],[0,i*.22+.23,0],3.49-i*.21,3.51-i*.21,i===3?snow:stone,8)
  box(0,.86,0,4.23,.14,4.23,timber)
+ box(0,.936,0,2.74,.012,2.81,0x762e25)
+ for(let j=0;j<6;j++){
+  const s=2.57+j*.43, y=.84-j*.145
+  const stair=(u,v,h)=>[-.92388*(s+v*.46)+.383*(1-2*u),y+h,.383*(s+v*.46)+.92388*(1-2*u)]
+  grid(1,1,(u,v)=>stair(u,v,0),stone)
+  grid(1,1,(u,v)=>stair(u,1,-.18*v),dark)
+  for(let side of [0,1]){
+   grid(1,1,(u,v)=>stair(side,v,-.19*u),stone)
+   grid(7,5,(u,v)=>stair(side+(1-2*side)*u*(.22+.06*sin(v*5.7+j)),v,.01+.051*sin(PI*u)),snow)
+  }
+ }
  for(let j=0;j<8;j++){
   const a=tau*j/8
   const p=(r,y,b=0)=>[r*cos(a+b),y,r*sin(a+b)]
   rod(p(2.35,.8),p(2.35,3.61),.116,.1,timber)
   rod(p(2.35,.87),p(2.35,1.14),.16,.153,stone)
-  for(let y of [1.05,1.45,1.51,3.28,3.55]) rod(p(2.36,y),p(2.36,y,PI/4),.066,.066,y===1.51?snow:timber)
+  const between=(t,y,r=2.36)=>p(r,y).map((v,i)=>mix(v,p(r,y,PI/4)[i],t))
+  for(let k=0;k<6;k++){
+   const field=(x,y)=>between((k+x)/6,y)
+   rod(field(0,3.06),field(1,3.06),.028,.028,timber,6)
+   rod(field(0,3.06),field(0,3.24),.018,.018,dark,6)
+   for(let side of [0,1]){
+    rod(field(side,3.155),field(.5,3.06),.014,.014,timber,5)
+    rod(field(side,3.155),field(.5,3.25),.014,.014,timber,5)
+   }
+   if(j!==3)rod(field(.5,1.04),field(.5,1.46),.027,.03,timber,6)
+  }
+  for(let side of [0,1]){
+   const end=side?-.27:.27
+   rod(between(side,2.65),between(side+end,3.21),.057,.103,timber)
+   rod(between(side,2.86),between(side+end,3.21),.054,.06,dark)
+   for(let k=0;k<3;k++)rod(between(side,3.06+.082*k),between(side+end*(.57+k*.33),3.06+.082*k),.061,.069,timber)
+  }
+  for(let k=0;k<9;k++)rod(between(k/9,4.56,1.77),between(k/9,5.02,1.77),.021,.022,timber,5)
+  for(let y of (j===3?[3.28,3.55]:[1.05,1.45,1.51,3.28,3.55])) rod(p(2.36,y),p(2.36,y,PI/4),.066,.066,y===1.51?snow:timber)
   if(j%2===0) {
    const [x,,z]=p(1.88,2.61)
-   orb(x,2.61,z,.16,.277,.16,0xffc87c,1)
+   orb(x,2.61,z,.16,.277,.16,0xffc87c,1,16)
+   for(let y of [2.341,2.877])rod([x,y-.03,z],[x,y+.03,z],.074,.077,gold)
+   rod([x,2.32,z],[x,2.1,z],.014,.028,0x8e3523)
+   for(let i=0;i<10;i++){
+    const u=i*tau/10
+    grid(1,10,(q,t)=>[x+.16*sin(t*PI)*cos(u+q*.057),2.61+.278*cos(t*PI),z+.16*sin(t*PI)*sin(u+q*.057)],0xa86a3a)
+   }
    rod(p(1.88,2.88),p(1.88,3.76),.012,.014,timber)
   }
   for(let [r,y,h] of [[3.55,3.46,1.52],[2.69,5.07,1.86]]){
@@ -325,148 +387,6 @@ function causeway(g,R){
  }
  grid(48,1,(u,v)=>[3.48*cos(PI*u),3.48*sin(PI*u)-.099,(v-.5)*3.1],dark)
 }
-function skiff(g,R) {
- const {rod,grid,orb,box}=g
- const scale=x=>1-.56*(x/3.26)**2,deck=x=>.43+.34*(x/3.26)**2
- for(let s of [-1,1]){
-  for(let i=0;i<6;i++) grid(40,2,(u,v)=>{
-   let x=(u-.5)*6.51
-   return [x,mix(-.144,deck(x),(i+v)/6),s*scale(x)*(.46+.23*(i+v)/6+.009*sin(PI*v))]
-  },i%2?0x443233:0x392d2a)
-  for(let i=0;i<48;i++){
-   let x=i/48*6.51-3.255,dx=6.51/48
-   for(let j=0;j<2;j++){
-    let p=q=>[q,deck(q)+j*.045,s*scale(q)*.685]
-    rod(p(x),p(x+dx),j?.029:.046,j?.029:.046,j?snow:timber,6)
-   }
-  }
-  box(s*3.222,.31,0,.089,.894,.41,timber)
- }
- grid(36,1,(u,v)=>{let x=(u-.5)*6.5;return [x,deck(x)-.11,(v-.5)*scale(x)*1.32]},0x463732)
- for(let x=-2.88;x<3;x+=.45)box(x,deck(x)-.104,0,.07,.033,1.31*scale(x),0x2e2526)
- const hood=(u,v,r)=>[-1.42+u*2.53,.38+1.19*r*sin(PI*v),.635*r*cos(PI*v)]
- grid(42,38,(u,v)=>hood(u,v,1),0x413131)
- for(let i=0;i<98;i++)grid(26,1,(u,v)=>hood(u,(i+v*.6)/98,1.016),0x57463a)
- for(let i=0;i<6;i++)grid(3,42,(u,v)=>hood((i+u*.093)/5.09,v,1.04+.014*sin(u*PI)),dark)
- const accum=Array.from({length:161},()=>R()*.015)
- grid(160,37,(u,v)=>hood(u,.114+v*.763+accum[Math.round(u*160)]+.012*cos(21*u)+.009*sin(73*u),1.058+.018*sin(PI*v)),snow)
- for(let side of [-1,1]){
-  const z=side*.153
-  rod([-2.355,.95,z],[-2.209,.782,z],.106,.096,dark)
-  rod([-2.209,.782,z],[-2.266+.12*side,.484,z],.094,.076,dark)
-  orb(-2.193+.12*side,.484,z,.18,.051,.087,iron)
-  rod([1.54,.723,z],[1.837,.724,z],.117,.136,dark)
-  rod([1.837,.724,z],[1.971,.493,z],.144,.092,dark)
-  orb(2.023,.505,z,.16,.052,.093,dark)
- }
- rod([2.91,.602,0],[2.91,2.26,0],.031,.022,timber)
- rod([2.96,2.17,0],[2.29,2.17,0],.024,.013,timber)
- rod([2.91,1.99,0],[2.65,2.17,0],.015,.012,timber)
-}
-// Arms close around a hand stove and a pivoting scull. Clothing and the
-// ferryman's weight turn with the shaft to keep the grip during the stroke.
-function crew(g,R,scholar){
- const {grid,rod,orb}=g, h=scholar,c=h?0x392c34:0x1e2835
- const collar=h?.465:.518
- const cloak=(a,v,off=0)=>{
-  const folds=.014*sin(18*a+v)+.019*sin(9*a-v*.61)
-  const r=.182+.071*sin(1.37*PI*v)+(.087+.053*h)*v+folds*(.4+v)+off
-  return [cos(a)*r-.133*v*v,collar+.021-(h?.81:.692)*v+.03*sin(6*a)*v*v,sin(a)*r*1.08]
- }
- grid(112,21,(u,v)=>cloak(tau*u,v),c)
- grid(112,1,(u,v)=>cloak(tau*u,.954+.017*v,.002),0x705043)
- if(!h)for(let i=0;i<271;i++){
-  const a=.91+4.46*R(),length=.66+.33*R()
-  let last=cloak(a,.083,.017)
-  for(let j=1;j<=4;j++){
-   const tip=cloak(a,.082+length*j/4,.011+.034*R())
-   rod(last,tip,.006,.003,i%3?0x463f32:0x2e2a21,3)
-   last=tip
-  }
- }
- for(let s of [-1,1]){
-  const shoulder=[.03,collar-.047,s*.172]
-  const elbow=[.17,h?.17:s>0?.126:.272,s*.264]
-  const wrist=h?[.371,.226,s*.143]:s>0?[.441,.218,.3]:[.502,.484,.041]
-  const fist=h?[.415,.248,s*.129]:s>0?[.469,.218,.302]:[.545,.49,.061]
-  const lerp=(p,q,a)=>p.map((x,k)=>mix(x,q[k],a))
-  rod(shoulder,elbow,.113,.099,c,16)
-  orb(...elbow,.102,.103,.099,c)
-  rod(elbow,wrist,.104,.088,c,16)
-  for(let k of [.1,.17,.69,.88,.91])rod(lerp(elbow,wrist,k),lerp(elbow,wrist,k+.042),.091,.096,k===.88?0x68564a:dark,14)
-  orb(...fist,.054,.063,.053,0x694335)
-  for(let i=-2;i<2;i++){
-   const p=[fist[0]+.025,fist[1]+i*.017,fist[2]+s*.017]
-   rod(p,[p[0]+.018,p[1]-.009,p[2]-s*.051],.012,.009,0x83503a)
-  }
- }
- orb(.004,collar-.021,0,.194,.072,.184,c)
- const y=collar+.134
- const skin=h?0x945637:0x624635
- rod([.024,y-.21,0],[.024,y-.064,0],.086,.093,skin)
- orb(.046,y,.001,.117,.146,.097,skin,0,22)
- orb(.024,y+.041,0,.109,.117,.111,dark,0,20)
- rod([.15,y+.006,0],[.174,y-.048,0],.009,.017,skin)
- orb(.169,y-.047,0,.024,.017,.024,skin)
- for(let s of [-1,1]){
-  orb(.034,y-.018,s*.098,.019,.033,.013,skin)
-  rod([.063,y+.052,s*.104],[.051,y-.081,s*.086],.019,.014,dark)
-  rod([.16,y+.004,s*.017],[.133,y+.017,s*.071],.008,.009,dark)
-  rod([.152,y-.012,s*.026],[.142,y-.008,s*.052],.004,.004,dark)
-  rod([.159,y-.068,0],[.142,y-.091,s*.061],.012,.008,dark)
- }
- for(let i=0;i<92;i++){
-  let a=(R()-.5)*2.76
-  rod([.046+.103*cos(a),y-.089,.076*sin(a)],[.12+.029*cos(a),y-.14-.066*R(),.054*sin(a)],.007,.001,dark,4)
- }
- if(h){
-  grid(52,6,(u,v)=>[.017-.023*v+(.132-.029*v+.002*sin(40*PI*u))*cos(tau*u),y+.034+.157*v,(.128-.031*v)*sin(tau*u)],dark)
-  orb(0,y+.192,0,.107,.023,.098,iron)
-  rod([.021,y+.032,0],[.019,y+.046,0],.138,.136,0x4d3c37,38)
-  for(let s of [-1,1])rod([-.08,y+.095,s*.077],[-.155,y-.217,s*.141],.023,.024,iron)
-  grid(44,10,(u,v)=>{
-   const a=.43+5.43*u,r=.208+.059*cos(tau*v)
-   return [r*cos(a),collar-.028+.072*sin(tau*v),r*sin(a)]
-  },0x392e29)
-  for(let i=0;i<480;i++){
-   const a=.48+5.32*R(),r=.168+.058*R(),y=collar-.026+.013*sin(a*4)
-   rod([.85*r*cos(a),y+.062,.85*r*sin(a)],[1.272*r*cos(a),y+.011-.094*R(),1.248*r*sin(a)],.024,.005,i%3?0x392e29:0x5f4d40,4)
-  }
-  orb(.417,.214,0,.132,.097,.128,0x745041)
-  rod([.417,.251,0],[.417,.278,0],.122,.122,gold,24)
-  orb(.417,.277,0,.114,.034,.115,0xff7932,1,20)
-  for(let i=-3;i<=3;i++)rod([.417+.024*i,.304,-.073],[.417+.024*i,.304,.073],.005,.005,timber)
- }else{
-  const hat=(u,v,d=0)=>[.039+.324*v*cos(u*tau),y+.227-.165*v**.78-.049*v*cos(u*tau)+d,.329*v*sin(u*tau)]
-  grid(96,16,(u,v)=>hat(u,v),0x856641)
-  grid(96,16,(u,v)=>hat(u,v,.016+.002*sin(tau*u*26)),snow)
-  for(let i=0;i<60;i++)rod(hat(i/60,1),hat((i+1)/60,1),.009,.009,timber,6)
-  for(let s of [-1,1])rod(hat(s*.23,.55),[.117,y-.131,0],.004,.004,timber)
- }
-}
-function lamp(g){
- const {grid,rod,orb}=g
- const silk=(u,v,r)=>[r*sin(u*tau),-.187-.676*v,r*cos(u*tau)]
- const width=v=>.147+.084*Math.max(0,sin(v*PI))**.72
- grid(96,48,(u,v)=>silk(u,v,width(v)+.0018*cos(tau*v*24)),0xffc277,1)
- for(let i=0;i<23;i++)grid(1,44,(u,v)=>silk((i+u*.053)/23,v,width(v)+.003),0x9a5428,.75)
- for(let i=0;i<4;i++)for(let side of [0,1]){
-  const v=side+(1-2*side)*(.012+.014*i)
-  grid(64,1,(u,t)=>silk(u,v+.0037*t,width(v)+.003),timber,.18)
- }
- for(let v of [0,1]){
-  const y=-.181-.688*v
-  rod([0,y-.024,0],[0,y+.024,0],.155,.155,timber,24)
-  orb(0,y,0,.159,.032,.159,dark)
- }
- orb(0,-.163,0,.137,.027,.137,snow)
- rod([0,0,0],[0,-1.028,0],.009,.009,timber)
- orb(0,-.954,0,.032,.046,.032,gold)
- for(let i=0;i<27;i++){
-  rod([0,-.977,0],[.041*cos(i*2.4),-1.183+.018*sin(2.1*i),.044*sin(i*2.4)+.021],.0029,.004,i%2?0xb41b16:0x8e1916)
- }
-}
-
 // Shape-preserving cubic, flat through extrema. Log radius keeps the apparent
 // speed continuous from lantern fibres to the hundred-metre view of the lake.
 function shot(keys,t){
@@ -485,11 +405,16 @@ function shot(keys,t){
   return j===2?exp(x):x
  })
 }
+const coverFrame=[4.41,2.07,9.42,.109,.134,1.54]
 const cottageShots=[
- [0,4.41,2.07,9.42,.109,.134,1.54],
- [3.2,2.13,2.44,6.01,.27,.065,1.41],
- [6.5,1.56,2.21,4.82,.21,.041,1.64],
- [10,3.37,1.91,8.72,.124,.098,1.09],
+ // Start within a handspan of the lotuses. Pass below the eave before
+ // focusing on the window; do not cut until the silence after 俱绝.
+ [0,2.128,2.908,.418,.248,-.036,2.744],
+ [1.56,2.154,2.901,.513,.223,-.058,2.739],
+ [3.55,2.294,2.787,1.28,.166,-.153,2.573],
+ [5.92,1.968,2.16,3.27,.187,-.073,1.87],
+ [8.27,2.36,1.94,5.98,.203,.012,1.77],
+ [10.9,3.91,1.89,9.44,.117,.097,1.31],
  [14.99,5.87,1.74,12.04,.035,.127,1.04]
 ]
 const departShots=[
@@ -517,40 +442,155 @@ const returnShots=[
  [81.4,-11.9,2.82,58.1,.099,.151,-4.02],
  [83.71,-13.3,2.89,61.2,.084,.151,-4.42]
 ]
+// One depth resolve for two close-up effects. World units keep the shadow
+// under a tile a few millimetres wide even on a portrait phone.
+function makeOptics(renderer){
+ const buffer=new T.WebGLRenderTarget(1,1,{
+  samples:2,minFilter:T.LinearMipmapLinearFilter,generateMipmaps:true,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)
+ })
+ const U={frame:{value:buffer.texture},zMap:{value:buffer.depthTexture},
+  fov:{value:new T.Vector2()},clipRange:{value:new T.Vector2()},pixel:{value:new T.Vector2()},
+  focus:{value:1},aperture:{value:0}}
+ const mat=new T.ShaderMaterial({
+  uniforms:U,depthTest:false,depthWrite:false,
+  vertexShader:`varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+  fragmentShader:`
+   varying vec2 st;
+   uniform sampler2D frame,zMap;
+   uniform vec2 fov,clipRange,pixel;
+   uniform float focus,aperture;
+   float depthAt(vec2 uv){
+    float z=texture(zMap,uv).r;
+    return clipRange.x*clipRange.y/mix(clipRange.y,clipRange.x,z);
+   }
+   vec3 eyePoint(vec2 uv,float z){return vec3((uv-.5)*fov,-1.)*z;}
+   const mat2 turn=mat2(-.737369,.67549,-.67549,-.737369);
+   void main(){
+    float z=depthAt(st);
+    vec3 p=eyePoint(st,z);
+    vec3 normal=cross(dFdx(p),dFdy(p));
+    normal*=inversesqrt(max(1.e-17,dot(normal,normal)));
+    vec3 c=textureLod(frame,st,0.).rgb;
+    // Contact shadows. Sample in a tight spiral with a distance cut-off to
+    // avoid tracing a dark outline around silhouettes against the sky.
+    if(z<14.){
+     float occ=0.;
+     float radius=clamp(.026*z,.012,.123);
+     vec2 v=vec2(.89,.456);
+     for(int i=0;i<10;i++){
+      float r=(float(i)+1.)*.095;
+      vec2 q=st+v*(radius*r)/(z*fov);
+      vec3 d=eyePoint(q,depthAt(q))-p;
+      float len=length(d);
+      occ+=max(.0,dot(normal,d)/max(len,.0001)-.10)*(1.-smoothstep(radius*.56,radius*1.55,len));
+      v=turn*v;
+     }
+     c*=1.-min(.44,occ*.136)*(1.-smoothstep(7.,14.,z));
+    }
+    // Thin lens. A near, in-focus silhouette must never bleed into a
+    // defocused patch behind it. Keep the whole lake sharp in free view.
+    float blur=aperture*smoothstep(.102,.84,abs(1.-focus/z));
+    if(blur>.45){
+     vec2 v=vec2(.6,.8);
+     float level=max(.0,log2(blur*.55));
+     vec3 sum=c*c;
+     float weights=1.;
+     for(int i=0;i<9;i++){
+      vec2 q=st+v*pixel*blur*sqrt((float(i)+.5)/9.);
+      float dz=depthAt(q);
+      float k=smoothstep(.06,.26,abs(1.-focus/dz));
+      vec3 tap=textureLod(frame,q,level).rgb;
+      sum+=tap*tap*k;
+      weights+=k;
+      v=turn*v;
+     }
+     c=mix(c,sqrt(sum/weights),smoothstep(.45,1.22,blur));
+    }
+    // Gather only warm light. Snow and mist retain their deep blue shadows.
+    float scale=log2(1./(540.*pixel.y));
+    vec3 aura=textureLod(frame,st,3.27+scale).rgb*.51+textureLod(frame,st,4.28+scale).rgb*.49;
+    float warm=smoothstep(.017,.57,aura.r-aura.b)*aura.r;
+    c+=vec3(.114,.048,.019)*warm*(1.-.85*c);
+    gl_FragColor=vec4(c,1.);
+   }`
+ })
+ const plane=new T.Mesh(new T.PlaneGeometry(2,2),mat)
+ plane.frustumCulled=false
+ const screen=new T.Camera()
+ return {
+  draw(scene,camera,target,light){
+   const {width:w,height:h}=renderer.domElement
+   buffer.setSize(w,h)
+   U.pixel.value.set(1/w,1/h)
+   U.clipRange.value.set(camera.near,camera.far)
+   const m=camera.projectionMatrix.elements
+   U.fov.value.set(2/m[0],2/m[5])
+   const offset=light ? .215*(1-ease(.07,.59,target.distanceTo(light))) : 0
+   const d=camera.position.distanceTo(target)-offset
+   U.focus.value=d
+   U.aperture.value=(1-camera.userData.freeView)*h*.0115/(1+.29*d)*(1-ease(5,10,d))
+   renderer.setRenderTarget(buffer)
+   renderer.render(scene,camera)
+   renderer.setRenderTarget(null)
+   renderer.render(plane,screen)
+  },
+  dispose(){plane.geometry.dispose();mat.dispose();buffer.dispose()}
+ }
+}
 function snowfall(parent,R,U){
- let geo=new T.BufferGeometry(), points=new Float32Array(18400*3)
+ const geo=new T.BufferGeometry(),points=new Float32Array(18400*3)
  for(let i=0;i<points.length;i++)points[i]=R()
  geo.setAttribute('position',new T.BufferAttribute(points,3))
  const m=new T.ShaderMaterial({
   transparent:true,depthWrite:false,uniforms:U,
   vertexShader:`
   uniform float seconds,px;
-  varying float alpha;
+  uniform vec3 lightPos;
+  varying vec4 tint;
+  varying vec2 axis;
   void main(){
    float seed=position.x,k=fract(seed*439.7);
    float field=mix(6.,32.,step(.29,k));
-   vec3 drift=vec3(.226*seconds+.247*sin(1.2*seconds+seed*613.),-(.369+.34*k)*seconds,.11*cos(seed*470.+seconds*1.2));
-   vec3 q=mod(position*field+drift-cameraPosition,field)-field*.5;
-   vec4 p=viewMatrix*vec4(cameraPosition+q,1.);
+   float a=seconds*(1.1+k*.79)+seed*613.;
+   float drift=.17*seconds+.192*sin(a)+.19*cos(.72*seconds+position.y*14.);
+   float fall=(.263+.303*k+.15*position.z)*seconds;
+   vec3 wind=vec3(drift,-fall+.024*sin(1.93*a),.14*cos(seed*470.+seconds*1.2));
+   vec3 q=mod(position*field+wind-cameraPosition,field)-field*.5;
+   vec3 at=cameraPosition+q;
+   vec4 p=viewMatrix*vec4(at,1.);
    float d=max(.02,-p.z);
    gl_Position=projectionMatrix*p;
-   gl_PointSize=clamp(px*(.0032+.014*k)/d,1.,13.);
-   alpha=(1.-smoothstep(.33,.5,length(q)/field))*(.44+.76*k)*smoothstep(.06,.54,d);
+   float size=.0024+.012*k+.003*position.z+.007*smoothstep(.91,1.,fract(89.*seed));
+   float blur=1.-smoothstep(.14,.99,d);
+   gl_PointSize=clamp(px*(size+.008*blur)/d,1.,px*.045);
+   float fade=(1.-smoothstep(.33,.5,length(q)/field))*smoothstep(.08,.47,d);
+   float light=1./(1.+4.6*dot(lightPos-at,lightPos-at));
+   float opacity=fade*(.64+.472*k+.32*position.y)*(.86+.14*sin(a))*(1.-.59*blur);
+   tint=vec4(mix(vec3(.847,.943,1.),vec3(1.,.706,.343),light),opacity);
+   axis=vec2(.28*cos(a),.077+.42*(1.-blur)*position.z);
   }`,
-  fragmentShader:`varying float alpha; void main(){gl_FragColor=vec4(.846,.933,1.,alpha*(1.-smoothstep(.02,.48,length(gl_PointCoord-.5))));}`
+  fragmentShader:`
+   varying vec4 tint;
+   varying vec2 axis;
+   void main(){
+    vec2 p=gl_PointCoord-.5;
+    p.x=(p.x+p.y*axis.x)*(1.+axis.y);
+    gl_FragColor=vec4(tint.rgb,tint.a*(1.-smoothstep(.057,.49,length(p))));
+   }`
  })
- let snow=new T.Points(geo,m);snow.frustumCulled=false;snow.renderOrder=3
+ const snow=new T.Points(geo,m);snow.frustumCulled=false;snow.renderOrder=3
  parent.add(snow)
  return snow
 }
 export async function createScene(canvas){
  const R=rng(163212),scene=new T.Scene(),camera=new T.PerspectiveCamera(40,1,.032,780)
- const renderer=new T.WebGLRenderer({canvas,alpha:false,antialias:true,powerPreference:'low-power'})
+ const renderer=new T.WebGLRenderer({canvas,alpha:false,antialias:false,powerPreference:'low-power'})
  renderer.setPixelRatio(1)
+ const optics=makeOptics(renderer)
  const mirror=new T.WebGLRenderTarget(32,32), reflected=camera.clone()
  const U={grain:{value:noiseMap(R)},ridges:{value:ridges(R)},seconds:{value:0},pale:{value:0},wash:{value:0},
   mist:{value:vec()},hull:{value:new T.Vector2()},lamp:{value:new T.Vector2()},
-  lightPos:{value:vec()},reflection:{value:mirror.texture},px:{value:1},onBoat:{value:0}}
+  boatman:{value:vec()},lightPos:{value:vec()},stovePos:{value:vec()},reflection:{value:mirror.texture},px:{value:1},onBoat:{value:0}}
  const mat=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:modelFrag,uniforms:U,side:T.DoubleSide})
  const sky=new T.Mesh(new T.SphereGeometry(480,44,24),new T.ShaderMaterial({
   uniforms:U,depthWrite:false,side:T.BackSide,fragmentShader:skyFrag,
@@ -572,6 +612,8 @@ export async function createScene(canvas){
  cottage.position.set(-33,0,5)
  const pavilion=shape(scene,mat,g=>island(g,R))
  pavilion.position.set(12,0,-22)
+ // A missing distant figure must never prevent playback of the full room.
+ const gatheringReady=gathering(pavilion,mat).catch(e=>console.warn('亭内远景不可用',e))
  const bridge=shape(scene,mat,g=>causeway(g,R))
  bridge.position.set(-22,0,-55)
  const boat=shape(scene,mat,g=>skiff(g,R))
@@ -579,6 +621,7 @@ export async function createScene(canvas){
  light.position.set(2.36,2.17,0)
  const rower=shape(boat,mat,g=>crew(g,R,false))
  rower.position.set(-2.355,.94,0)
+ const speak=ferryman(shape(rower,mat,ferrymanHead))
  const scholar=shape(boat,mat,g=>crew(g,R,true))
  scholar.position.set(1.55,.72,0)
  const scull=shape(rower,mat,g=>{
@@ -607,12 +650,13 @@ export async function createScene(canvas){
   }))
   sprite.position.set(x,y,z);sprite.frustumCulled=false;parent.add(sprite)
  }
- halo(light,0,-.526,0,2.38,.315)
- halo(pavilion,0,2.51,1.62,13.4,.226)
+ halo(light,0,-.526,0,2.38,.159)
+ halo(pavilion,-.36,1.28,.19,3.16,.244)
+ halo(pavilion,0,2.51,1.62,13.4,.171)
  halo(pavilion,0,4.92,1.2,8.7,.142)
- for(let i=-2;i<=2;i++)halo(cottage,i,1.62,2,4.53,.156)
+ for(let i=-2;i<=2;i++)halo(cottage,i,1.62,2,4.53,.077)
  let W=0,H=0
- function render(t,{yaw=0,pitch=0,zoom=1,ambient=t}={}){
+ function render(t,{yaw=0,pitch=0,zoom=1,ambient=t,view="film",cover=false}={}){
   const w=canvas.width,h=canvas.height
   if(!w||!h)return
   if(w!==W||h!==H){
@@ -632,49 +676,75 @@ export async function createScene(canvas){
   const x=away?18+1.32*(t-69):-6+1.073*(t-35)
   boat.position.set(x,.017*sin(ambient*2.71),away?-6.5+.211*(t-69):-2-.2*x)
   boat.rotation.set(.013*cos(ambient*2.01),away?-.192:.196,.009*sin(ambient*3.1))
+  const guest=view==='guest'&&!cover
+  if(guest&&!shore)mooring(boat,t)
   const stroke=t*2.34
   rower.rotation.set(.04*cos(stroke),-.09+.116*cos(stroke),-.135+.113*sin(stroke))
   scholar.rotation.z=-.042+.009*cos(ambient*1.36)
-  scull.rotation.set(.043*cos(stroke),.157*sin(stroke-.2),.097*sin(stroke))
+  // Both palms must stay in contact with the shaft through the stroke.
+  scull.rotation.set(.017*cos(stroke),.034*sin(stroke-.2),.017*sin(stroke))
+  speak(t,stroke)
   light.rotation.z=.05*sin(ambient*2.07)
   light.rotation.x=.036*cos(ambient*2.1)
   const lamp=light.localToWorld(vec(0,-.526,0))
   U.lightPos.value.copy(shore?vec(-33,1.61,7):lamp)
+  rower.localToWorld(U.boatman.value.set(.15,.625,0))
+  scholar.localToWorld(U.stovePos.value.set(.417,.308,0))
   U.hull.value.set(boat.position.x,boat.position.z);U.lamp.value.set(lamp.x,lamp.z)
-  let [lx,ly,r,az,el,lz]=shot(shore?cottageShots:away?returnShots:departShots,t)
+  let [lx,ly,r,az,el,lz]=cover ? coverFrame : shot(shore?cottageShots:away?returnShots:departShots,t)
   let target=vec(lx,ly,lz)
   const tall=clamp((1.58-a)/1.08)
   if(shore){
-   target.x=mix(lx,2.94+(lx-2.94)*.49,tall)
-   target.multiplyScalar(1-.81*ease(.33,1.43,Math.abs(Math.sin(yaw*.5))*1.82))
+   const close=1-ease(1.1,6,r)
+   target.x=mix(lx,2.94+(lx-2.94)*.49,tall*(1-close))
+   if(close>0){
+    const limit=mix(Math.PI,.81,close)
+    yaw=clamp(yaw,-limit,limit)
+    pitch=clamp(pitch,-.74,.41)
+    r*=1+.63*tall*close
+   }
+   target.multiplyScalar(1-.81*(1-close)*ease(.33,1.43,Math.abs(Math.sin(yaw*.5))*1.82))
    target.y=ly
    target.add(cottage.position)
   }else{
    target.x*=1-.28*tall*ease(3,17,r)
    target.add(boat.position)
    target.lerp(lamp,1-ease(1.03,2.95,r))
+   if(!away){
+    target.x-=tall*(.46*(1-ease(15,17.36,t))+.31*ease(18.8,20.22,t)*(1-ease(20.35,22.04,t)))
+    r*=1+.13*tall*ease(18.8,19.89,t)*(1-ease(20.39,22.15,t))
+   }
   }
   r*=mix(1,1+.87*tall,ease(1.6,8,r))
   // In portrait, let both travellers enter the frame before approaching the lamp.
+  if(!shore)r*=1+1.11*tall*(1-ease(1.12,3.25,r))
   if(!shore)r*=1+1.02*tall*ease(3.5,6.4,r)*(1-ease(9,20,r))
   az+=yaw
   el=clamp(el+pitch,Math.asin(clamp((.34-target.y)/r,-.84,0)),1.45)
   let offset=vec(sin(az)*cos(el),sin(el),cos(az)*cos(el)).multiplyScalar(r)
   camera.position.copy(target).add(offset)
   camera.fov=2*Math.atan(.365/clamp(zoom,.36,4))*180/PI
+  camera.userData.freeView=guest?1:0
+  if(guest){
+   const lens=onboard(t,boat,a,yaw,pitch,zoom,ambient)
+   target.copy(lens.target)
+   camera.position.copy(lens.eye)
+   camera.fov=lens.fov
+  }
   camera.aspect=a;camera.updateProjectionMatrix();camera.lookAt(target)
   reflected.copy(camera);reflected.position.y*=-1
   reflected.lookAt(target.x,-target.y,target.z)
   flurries.visible=water.visible=false
   renderer.setRenderTarget(mirror);renderer.render(scene,reflected)
   flurries.visible=water.visible=true
-  renderer.setRenderTarget(null);renderer.render(scene,camera)
+  optics.draw(scene,camera,target,shore?null:lamp)
  }
  function dispose(){
   const materials=new Set()
   scene.traverse(o=>{o.geometry?.dispose();if(o.material)materials.add(o.material)})
   materials.forEach(m=>m.dispose())
-  U.grain.value.dispose();U.ridges.value.dispose();mirror.dispose();renderer.dispose()
+  U.grain.value.dispose();U.ridges.value.dispose();mirror.dispose();optics.dispose();renderer.dispose()
  }
+ await gatheringReady
  return {render,dispose}
 }

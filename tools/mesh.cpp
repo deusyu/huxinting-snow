@@ -29,6 +29,11 @@ void simplify(){
   if(m==SKIN&&abs(v.p.x)>40&&v.p.y>82.f)stride=.32f;
   // Keep the six sides of a beam and the blade of a fold independent.
   unsigned sign=(v.n.x>0)*4+(v.n.y>0)*2+(v.n.z>0);
+#ifdef LAKE_VIEW
+  // From across the water a face spans only a few pixels.
+  stride=m==SKIN||m==HAIR ? 2.55f : m==GOLD||m==BRONZE||m==GLAZE ? 2.7f : 4.8f;
+  sign=0;
+#endif
   uint64_t code=(m<<3)|((m==WOOD||m==BRONZE||m==SILK)?sign:0);
   for(int i=0;i<3;i++){
    auto value=lround(v.p[i]/stride);
@@ -124,11 +129,19 @@ void save(){
 }
 int main(){
  using namespace fireside;
- T=1317.f/24; seed=13;
+ seed=13;
+#ifdef LAKE_VIEW
+ T=46.5f;
+#else
+ T=1317.f/24;
+#endif
  // The two reaction closeups are edited separately in the film. Open the
  // lens here to see both sides of the stove at the same instant.
  look({-16,72,287},{-2,47,-11},255,40,{-2,47,-11});
- interior(); guest(0); guest(1); boy(); stove();
+#ifndef LAKE_VIEW
+ interior();
+#endif
+ guest(0); guest(1); boy(); stove();
  simplify();
  fprintf(stderr,"%zu vertices / %zu triangles -> %zu / %zu\n",vert.size(),ix.size()/3,points.size(),triangles.size()/3);
  for(int j=0;j<6;j++){

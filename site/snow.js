@@ -9,6 +9,7 @@ const chapters = [
 ]
 const verses = await fetch('./verses.json').then(r=>{if(!r.ok) throw Error(r.status); return r.json()})
 const query = new URL(location.href).searchParams
+let view=query.get('view')==='guest'?'guest':'film'
 const startAt=clamp(Number(query.get('t'))||0,0,duration-.05)
 let caption=0, track=0, quality=0, target=startAt, lastIndex=-2, lastScene=-1
 let playing=false, draggingTime=false, afterSeek=false, version=0, autoHide, toastTimer
@@ -41,6 +42,15 @@ function wake(){
   if(!manualHide)body.classList.remove('quiet')
   if(playing&&!hasDialog()&&!isIntro()&&!draggingTime)
     autoHide=setTimeout(()=>{if(!down&&!hasDialog()) body.classList.add('quiet')},2900)
+}
+function setView(value,reset=true){
+  view=value
+  const guest=view==='guest'
+  $('lens').setAttribute('aria-pressed',String(guest))
+  $('lens').title=(guest?'切回原镜头':'切换到同行视角')+' · V'
+  $('lens').querySelector('span').textContent=guest?'原镜头':'同行'
+  $('lens').setAttribute('aria-label',guest?'切回原镜头':'切换到同行视角')
+  if(reset)center(true)
 }
 function enter(){
   body.classList.remove('opening'); $('label').textContent='湖心亭看雪'
@@ -128,16 +138,28 @@ function resize(canvas){
   const w=Math.max(2,Math.round(innerWidth*scale)),h=Math.max(2,Math.round(innerHeight*scale))
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
 }
+// Place ink in the empty margin of the shot. Keep bilingual text horizontal.
+function placement(t){
+  if(caption!==0)return 'bottom'
+  if(view==='guest')return t>=46.5&&t<59.25?'above':'bottom'
+  if(t<15||t>=46.5&&t<59.25||t>=63.25&&t<69)return 'right'
+  if(t>=26.875&&t<42)return 'lake'
+  return 'bottom'
+}
 function progress(t){
   const ci=chapterAt(t)
   if(ci!==lastScene){
     if(lastScene>=0&&sceneAt(chapters[ci][1])!==sceneAt(chapters[lastScene][1]))center(true)
     lastScene=ci; $('chapter').textContent=chapters[ci][0]
   }
+  const place=placement(t)
+  if($('subtitles').dataset.place!==place)$('subtitles').dataset.place=place
   const j=verses.findIndex(v=>v.start<=t&&t<v.end)
   if(lastIndex!==j){
     lastIndex=j
     $('subtitles').hidden=j<0||caption===2
+    if(j>=0&&caption!==2&&!reduced&&playing&&!draggingTime)
+      $('subtitles').animate([{opacity:.24},{opacity:1}],{duration:220,easing:'ease-out'})
     $('zh').textContent=verses[j]?.zh||''
     $('en').textContent=caption===1?verses[j]?.en||'':''
     for(const b of $('verses').querySelectorAll('[data-i]')) b.classList.toggle('active',Number(b.dataset.i)===j)
@@ -169,7 +191,7 @@ function draw(stamp){
   if(!scenes[name])return
   const canvas=$(name);resize(canvas)
   try{
-    scenes[name].render(t,{...cam,ambient:reduced?t:ambient})
+    scenes[name].render(t,{...cam,view,cover:isIntro(),ambient:reduced?t:ambient})
     if(canvas.hidden||!activated){
       canvas.hidden=false; $(name==='lake'?'room':'lake').hidden=true
       activated=true
@@ -224,10 +246,16 @@ for(const d of dialogs){
 $('book').onclick=$('chapter').onclick=()=>openPanel('reader')
 $('settings').onclick=()=>openPanel('prefs')
 $('home').onclick=()=>{
-  playingBeforeDialog=false; $('prefs').close();pause();setTime(0);center(true)
+  playingBeforeDialog=false; $('prefs').close();pause();setTime(0);setView('film');ensure(0)
   body.classList.add('opening'); $('label').textContent='陶庵梦忆';history.replaceState(null,'',location.pathname)
 }
-$('start').onclick=()=>jump(0,true)
+$('start').onclick=()=>{setView('film');jump(0,true)}
+$('meet').onclick=()=>{setView('guest');jump(51.75,true)}
+$('lens').onclick=()=>{
+  setView(view==='film'?'guest':'film')
+  if(isIntro())jump(0,true)
+  manualHide=false; wake()
+}
 $('play').onclick=toggle
 $('center').onclick=()=>center()
 function mute(){
@@ -283,6 +311,7 @@ for(const [group,fn] of Object.entries({subs:subtitle,track:switchTrack,detail:i
 $('captions').onclick=()=>{subtitle((caption+1)%3);notice(['原文字幕','中英双语','字幕关闭'][caption]);wake()}
 $('copy').onclick=async()=>{
   const url=new URL(location.href);url.search='';url.hash='';url.searchParams.set('t',now().toFixed(2))
+  if(view==='guest')url.searchParams.set('view','guest')
   const angle=Math.atan2(Math.sin(cam.yaw),Math.cos(cam.yaw))
   for(const [name,v] of Object.entries({...cam,yaw:angle})){
     if(Math.abs(v-(name==='zoom'?1:0))>.0005)url.searchParams.set(name,v.toFixed(3))
@@ -293,10 +322,12 @@ $('copy').onclick=async()=>{
 }
 if(!document.fullscreenEnabled&&!document.documentElement.webkitRequestFullscreen)$('full').hidden=true
 $('full').onclick=async()=>{
-  if(document.fullscreenElement||document.webkitFullscreenElement){
-    if(document.exitFullscreen)await document.exitFullscreen();else document.webkitExitFullscreen()
-  }else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen()
-  else document.documentElement.webkitRequestFullscreen()
+  try{
+    if(document.fullscreenElement||document.webkitFullscreenElement){
+      if(document.exitFullscreen)await document.exitFullscreen();else await document.webkitExitFullscreen()
+    }else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen()
+    else await document.documentElement.webkitRequestFullscreen()
+  }catch{notice('浏览器暂不允许全屏，可以试试浏览器菜单。')}
 }
 function startScrub(){if(!draggingTime){afterSeek=playing; pause();enter();draggingTime=true}}
 $('time').onpointerdown=startScrub
@@ -349,6 +380,7 @@ addEventListener('keydown',e=>{
     case ' ':toggle();break
     case 'arrowleft':jump(now()-5);break
     case 'arrowright':jump(now()+5);break
+    case 'v':$('lens').click();break
     case 'm':mute();break
     case 'c':$('captions').click();break
     case 'h':manualHide=!body.classList.contains('quiet');body.classList.toggle('quiet',manualHide);break
@@ -358,8 +390,9 @@ addEventListener('keydown',e=>{
   e.preventDefault();wake()
 })
 for(const el of document.querySelectorAll('.chrome')) el.addEventListener('pointermove',wake)
+setView(view,false)
 setTime(startAt)
 attachTrack()
-if(query.has('t'))enter()
+if(query.has('t')||view==='guest')enter()
 ensure(now())
 tick=requestAnimationFrame(draw)

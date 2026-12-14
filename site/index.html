@@ -39,6 +39,7 @@
 <header class="chrome">
   <div class="brand"><svg viewBox="0 0 64 34" aria-hidden="true"><path d="M1 22Q8 21 15 16T29 14Q44 19 52 13L63 21M16 16 32 3 44 14M7 26H58M19 30H44M27 33H36"/></svg><span id="label">陶庵梦忆</span></div>
   <nav>
+    <button id="lens" aria-pressed="false" aria-label="同行视角" aria-keyshortcuts="v" title="切换到同行视角 · V"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12-2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3.1"/></svg><span>同行</span></button>
     <button id="book" aria-haspopup="dialog"><svg><use href="#i-book"/></svg>篇目</button>
     <button id="sound" aria-label="静音" title="静音 M"><svg><use href="#i-volume"/></svg></button>
     <button id="settings" aria-label="播放设置" title="播放设置" aria-haspopup="dialog"><svg><use href="#i-controls"/></svg></button>
@@ -48,7 +49,8 @@
   <div class="inscription"><h1>湖心亭看雪</h1><div class="byline"><span>明 · 张岱</span><img alt="" src="./seal.svg" width="30" height="30"></div></div>
 </section>
 <div id="enter">
-  <button id="start"><span><svg><use href="#i-play"/></svg></span><b>从头朗读</b></button>
+  <div class="entrances"><button id="start"><span><svg><use href="#i-play"/></svg></span><b>从头朗读</b></button>
+    <button id="meet" title="从「见余大喜」前入亭，坐在两位客人对面">亭中同席<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12H21L15 7M21 12L15 17"/></svg></button></div>
   <p id="hint">拖动环看　·　双击回正</p>
 </div>
 <section id="subtitles" aria-live="off" hidden><div id="zh"></div><div id="en" lang="en"></div></section>
@@ -79,8 +81,8 @@
   <fieldset id="track"><legend>声音</legend><button>原文朗读</button><button>只听配乐</button></fieldset>
   <fieldset id="subs"><legend>字幕</legend><button>原文</button><button>双语</button><button>关闭</button></fieldset>
   <fieldset id="detail"><legend>画质</legend><button>自动</button><button>流畅</button><button>清晰</button></fieldset>
-  <p>拖动环看，滚轮或双指缩放，双击回正。点篇目可从任意一句听起。</p>
-  <p class="keys">空格 暂停　← → 跳五秒<br>C 字幕　M 静音　H 隐藏控件</p>
+  <p>拖动环看，滚轮或双指缩放，双击回正。点「同行」随舟入湖，与二客同席。再点一次回到原镜头。</p>
+  <p class="keys">空格 暂停　← → 跳五秒　V 视角<br>C 字幕　M 静音　H 隐藏控件</p>
   <div class="endnote"><button id="home">回到卷首</button><a href="https://github.com/deusyu/huxinting-snow" target="_blank" rel="noopener">制作与源码 ↗</a></div>
 </dialog>
 <audio id="audio" preload="auto"></audio>

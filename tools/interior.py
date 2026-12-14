@@ -1,6 +1,6 @@
 """Build a WebGL performance from the same procedural stage used by the movie."""
 from pathlib import Path
-import gzip, re, os, subprocess, shutil
+import gzip, re, os, subprocess, shutil, sys
 
 root = Path(__file__).resolve().parents[1]
 os.chdir(root)
@@ -66,6 +66,22 @@ float spanWidth;
 void record(V e,V a,float w,float d,V s){target=a; spanWidth=w;look(e,a,w,d,s);}
 void stage()''')
 (work/'blocking.hpp').write_text(block+'}\n')
+# The lake needs only a coarse, seated group at the instant of arrival.
+if sys.argv[1:]==["--approach"]:
+    exe=work/"approach"
+    subprocess.run([os.environ.get('CXX','c++'), '-I'+str(work), '-Isrc', '-O2', '-Wno-narrowing',
+                    '-std=c++17', '-DLAKE_VIEW', 'tools/mesh.cpp', '-o', str(exe)], check=True)
+    raw=subprocess.check_output([str(exe)])
+    asset=Path("site/welcome.bin.gz")
+    with (work/'welcome.gz').open('wb') as out:
+        with gzip.GzipFile(filename='',fileobj=out,mode='wb',mtime=0,compresslevel=9) as zipped:
+            zipped.write(raw)
+    os.replace(work/'welcome.gz',asset)
+    print(asset,asset.stat().st_size)
+    sys.exit(0)
+if sys.argv[1:]:
+    sys.exit("Usage: python3 tools/interior.py [--approach]")
+
 # Reuse the compact vertex format, clustering and ambient shadows.
 mesh = Path('tools/mesh.cpp').read_text().split('int main()')[0]
 mesh = mesh.replace('void simplify(){','vector<U> id;\nvoid simplify(){id.clear();')

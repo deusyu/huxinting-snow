@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT/'site'
 OUT = ROOT/'dist'/'live'
 FILES = """index.html snow.css snow.js seal.svg cover.jpg
-lake.js interior.js interior-stage.bin.gz verses.json reading.m4a lake.m4a
+lake.js geometry.js voyage.js details.js welcome.js welcome.bin.gz seat.js interior.js interior-stage.bin.gz verses.json reading.m4a lake.m4a
 vendor/three.core.js vendor/three.module.js vendor/LICENSE.three.txt
 vendor/OFL.txt vendor/brush.woff2""".split()
 
@@ -32,6 +32,10 @@ def package():
     with gzip.open(SRC/'interior-stage.bin.gz','rb') as f:
         magic,frames,groups=struct.unpack('<III',f.read(12))
         require((magic,frames)==(0x32495848,540) and groups>0 and len(f.read())>1000000, 'Bad pavilion data')
+    with gzip.open(SRC/'welcome.bin.gz','rb') as f:
+        magic,points,indices=struct.unpack('<III',f.read(12))
+        require(magic==0x31465848 and points>0 and indices>0 and indices%3==0 and
+                len(f.read())==12+points*16+indices*4,'Bad pavilion approach')
     for name in FILES:
         if name.startswith('vendor/') or not name.endswith(('.js','.html','.css')): continue
         text=(SRC/name).read_text()
