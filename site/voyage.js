@@ -63,16 +63,31 @@ export function onboard(t,boat,aspect,yaw,pitch,zoom,ambient) {
 const whisper='008975443047763345751003667613566366542000000000000000076876766433015774787631000574445567643014444203213233100000'
 const syllable=i=>((+whisper[i-1]||0)+2*(+whisper[i]||0)+(+whisper[i+1]||0))/36
 export function ferryman(head){
- const pivot=.532
+ const pivot=.532,eye=.132,mouth=.069
  head.geometry.translate(0,-pivot,0)
  head.position.set(0,pivot,0)
- const pos=head.geometry.attributes.position, jaw=[]
+ const {position:pos,pigment}=head.geometry.attributes,jaw=[],lid=[]
+ // Decode the sculpted features once; tags never reach the material.
+ const tone=[0,0,0,.28,.49,.84,.31,.41]
  for(let i=0;i<pos.count;i++){
    const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i)
-   const w=ease(.02,.151,x)*(1-ease(.032,.076,Math.abs(z)))*(1-ease(.03,.044,y))*ease(-.064,.005,y)
-   if(w>.001)jaw.push([i,x,y,w])
+   const tag=pigment.getW(i)
+   if(tag>=3&&tag<=7){
+     pigment.setW(i,tone[tag])
+     if(tag<=5){
+       const t=clamp((Math.abs(z)-.018)/.037)
+       const seam=eye-.0013+.00245*t+.0004*Math.sign(z)
+       const w=tag===3?1-ease(.004,.012,Math.abs(y-seam)):1
+       lid.push([i,x,y,(seam-y)*w,tag===5])
+       continue
+     }
+   }
+   const w=ease(.056,.145,x)*(1-ease(.027,.072,Math.abs(z)))
+   const line=mouth+.0026*(z/.025)**2-.00077*Math.exp(-((z/.005)**2))
+   const hinge=tag===7?1:tag===6?clamp(.5+(line-y)/.0015):1-ease(line-.007,line+.004,y)
+   if(w>.001&&hinge>0)jaw.push([i,x,y,w*hinge])
  }
- let last=0
+ let last=-1,blink=-1
  return (t,stroke)=>{
    const thought=ease(69.61,72.93,t)*(1-ease(77.09,79.62,t))
    const glance=ease(72.86,73.8,t)-ease(74.48,75.7,t)
@@ -81,8 +96,11 @@ export function ferryman(head){
      .089+.087*thought-.087*nod-.084*Math.sin(stroke))
    const at=(t-73.4)*30, i=Math.floor(at)
    const open=mix(syllable(i),syllable(i+1),at-i)
-   if(last===open)return
-   for(const [j,x,y,w] of jaw)pos.setXY(j,x-.0018*w*open,y-.0095*w*open)
-   pos.needsUpdate=true;last=open
+   const shut=(a)=>ease(a-.079,a,t)-ease(a+.012,a+.126,t)
+   const closing=shut(72.69)+shut(75.06)+shut(77.2)+.064*glance
+   if(last===open&&closing===blink)return
+   if(last!==open)for(const [j,x,y,w] of jaw)pos.setXY(j,x-.0016*w*open,y-.0099*w*open)
+   if(closing!==blink)for(const [j,x,y,dy,glint] of lid)pos.setXY(j,x-(glint?.005:0)*closing,y+dy*closing)
+   pos.needsUpdate=true;last=open;blink=closing
  }
 }

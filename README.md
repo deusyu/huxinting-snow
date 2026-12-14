@@ -46,14 +46,14 @@ python3 tools/site.py
 python3 -m http.server 8173 --bind 127.0.0.1 --directory dist/live
 ```
 
-如果要带到没有网络的地方，在仓库根目录运行 `python3 tools/offline.py`，把生成的 `build/offline/湖心亭看雪.html` 复制到电脑上，用浏览器打开。文件约 29 MiB，已包含模型、声音和字体。离线版的链环按钮只复制时间和视角名称。
+如果要带到没有网络的地方，在仓库根目录运行 `python3 tools/offline.py`，把生成的 `build/offline/湖心亭看雪.html` 复制到电脑上，用浏览器打开。文件约 30 MiB，已包含模型、声音和字体。离线版的链环按钮只复制时间和视角名称。
 
 网页全部资源约 22 MiB。室外用 Three.js 即时生成，亭内的几何与表演数据在朗读开始后预取。网页没有视频依赖。音频和字体都随站点提供。浏览器切到后台时暂停播放和绘制。
 
 ## 制作
 
 - [湖面与行舟](site/lake.js)用同一片三维湖面串起暖窗、长堤、亭子和归舟。水中倒影用镜像摄影机绘制。
-- [人物表演](src/performance.hpp)、[面部](src/heads.hpp)、[衣袖](src/acting.hpp)和[酒器](src/cups.hpp)由程序建模。[镜头](src/blocking.hpp)按每秒 24 帧取样，在「见余大喜」一段保留逐帧的表情变化。[亭内渲染](site/interior.js)在 GPU 上合成各部分的姿态。网页采用简化后的网格和光照，与电影画面有差别。
+- [人物表演](src/performance.hpp)、[面部](src/heads.hpp)、[须发与冠饰](src/coiffure.hpp)、[衣袖](src/acting.hpp)和[酒器](src/cups.hpp)由程序建模。[镜头](src/blocking.hpp)按每秒 24 帧取样，在「见余大喜」一段保留逐帧的表情变化。[亭内渲染](site/interior.js)在 GPU 上合成各部分的姿态。网页采用简化后的网格和光照，与电影画面有差别。
 - [书法题签](site/masthead.svg)、[雪湖游踪图](site/atlas.svg)、[亭徽](site/emblem.svg)和[菜单笔触](site/swash.svg)均为项目自带的矢量图。游踪图按故事顺序布局，地标间距不按实地比例绘制。
 - [朗读与交互](site/snow.js)以音轨时间定位镜头和[27 组中英字幕](site/verses.json)。[场景重建说明](docs/build.md)列出了修改人物和发布网页的方法。
 

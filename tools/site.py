@@ -32,7 +32,7 @@ def package():
         require(m[4:8]==b'ftyp' and b'soun' in m and b'vide' not in m and len(m)>1000000, 'Expected full audio '+name)
     with gzip.open(SRC/'interior-stage.bin.gz','rb') as f:
         magic,frames,groups=struct.unpack('<III',f.read(12))
-        require((magic,frames)==(0x32495848,540) and groups>0 and len(f.read())>1000000, 'Bad pavilion data')
+        require((magic,frames)==(0x33495848,540) and groups>0 and len(f.read())>1000000, 'Bad pavilion data')
     with gzip.open(SRC/'welcome.bin.gz','rb') as f:
         magic,points,indices=struct.unpack('<III',f.read(12))
         require(magic==0x31465848 and points>0 and indices>0 and indices%3==0 and

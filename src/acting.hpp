@@ -5,7 +5,7 @@ float key(initializer_list<Key> a){return tween(T,a);}
 float lids(initializer_list<float> list){
  float r=0;for(float t:list)r=max(r,hold(t-.087,t,t+.017,t+.123));return r;
 }
-Material jade={0x32494a,SILK},russet={0x583e35,SILK},mouse={0x624b3b,HAIR},indigo={0x323c50,SILK},flax={0xb5a083,SILK},hand={0xbe8163,SKIN};
+Material jade={0x27535a,SILK},russet={0x653b2f,SILK},mouse={0x624b3b,HAIR},indigo={0x304058,SILK},flax={0xb5a083,SILK},hand={0xc88b6b,SKIN};
 namespace weave {
 // Folds and local pigment are anchored to the clothing pattern. No screen-space striping.
 template<class Func>void wash(int nu,int nv,Func tint){
@@ -33,9 +33,9 @@ template<class Path,class Normal>void digit(Path spine,Normal back,float r,Mater
  };
  auto surface=[&](float q,float t,float lift=0.f){
   auto f=frame(t);float k=joint(t),a=cosf(q),s=sinf(q);
-  float w=r*(.952f-.22f*t+.078f*k+.052f*gauss((t-.88f)*13)+.112f*gauss(t*7));
+  float w=r*(.932f-.235f*t+.063f*k+.043f*gauss((t-.88f)*13)+.112f*gauss(t*7));
   float cut=sqrtf(max(.00005f,1-sq(max(0.f,(t-.927f)/.073f))));
-  float top=.1f*k*sm(.26,1,a)-.056f*wrinkles(t)*sq(a);
+  float top=.083f*k*sm(.26,1,a)-.038f*wrinkles(t)*sq(a);
   float pad=.12f*sm(-.13,-1,a)*gauss((t-.82f)*8);
   float flat=1-.09f*sm(.746,.8,t)*sm(.53,1,a);
   return f({s*w*cut*1.01f,a*(w*(.97f+top+pad)*flat*cut+lift),0});
@@ -45,7 +45,7 @@ template<class Path,class Normal>void digit(Path spine,Normal back,float r,Mater
  wash(nu,nv,[&](float u,float v){
   float wr=wrinkles(v)*sq(cosf(TAU*u));
   float red=.52f*joint(v)+.44f*sm(.72,.97,v);
-  return V{1+.06f*red,1-.17f*red,1-.13f*red}*(.97f-.145f*wr-.16f*sm(.18,0,v));
+  return V{1+.06f*red,1-.127f*red,1-.104f*red}*(.97f-.145f*wr-.16f*sm(.18,0,v));
  });
  auto nail=[&](float u,float v,float lift=0.f){
   float l=(u-.5f)*2,offset=.018f*(1-sq(l));
@@ -53,7 +53,7 @@ template<class Path,class Normal>void digit(Path spine,Normal back,float r,Mater
   return surface(l*(.724f-.191f*sq(2*v-1)),t,(.049f+.085f*sinf(PI*v)*(1-sq(l))+lift)*r);
  };
  int n=macro?15:8;
- patch(n,n,{0xd69782,SKIN},[&](float u,float v){return nail(u,v);});
+ patch(n,n,{0xdca68e,SKIN},[&](float u,float v){return nail(u,v);});
  wash(n,n,[&](float u,float v){
   float fade=sm(.85,.94,v),c=sin(u*PI)*.067f+.94f;
   return V{c+.071f*fade,c+.231f*fade,c+.216f*fade}*(.8f+.2f*sm(.01,.21,v));});
@@ -127,6 +127,10 @@ void sleeve(V from,V elbow,V wrist,Material cloth,float size=1){
  for(float v:{.871f,.89f,.966f,.985f}){
   sweep([&](float u){return surface(u,v,.272f);},[&](float){return size*(v<.88f?.158f:.074f);},v==.871f?trim:cloth.dim(1.13f),nu,6);
  }
+ // Two narrow rows of warm woven thread, stretching with the sleeve.
+ for(float h:{.873f,.961f}){
+  sweep([&](float u){return surface(u,h,.48f);},[](float){return .087f;},Material{0xb49158,SILK},nu,5);
+ }
  patch(nu,12,trim,[&](float u,float v){return surface(u,1,.31f-.62f*(1-cosf(PI*v)),.61f*sinf(v*PI));},true);
  auto b=axis(1);
  patch(nu,10,cloth.dim(.32),[&](float u,float v){
@@ -193,7 +197,7 @@ void claspCup(Axis a,float sign,Material skin,float fill=.66){
   float yend[]={5.01,3.47,2.07,.72};
   float R[]={6.34,5.87,4.94,3.68};
   float T0[]={.471,.508,.56,.63},T1[]={1.49,1.68,1.47,1.07};
-  float rad[]={1.023,.964,.893,.741};
+  float rad[]={.972,.925,.858,.696};
   auto pos=[&](float t){
    float q=mix(T0[i],T1[i]+holdT,t);
    float startR=7.57f-.16f*i;
@@ -246,6 +250,27 @@ void collar(Axis b,Material cloth,float sign,int id){
  wash(60,12,[&](float v,float p){return .72f+.28f*sinf(PI*p);});
  patch(60,22,cloth.dim(.76f),[&](float v,float p){return drape(v,.21f+p*.79f,.09);});
  patch(60,15,cloth.dim(.34f),[&](float v,float p){return drape(v,-.076f-.043f*sinf(PI*p),.08f-2.71f*p);});
+ Material silkThread{id==0?0xbda776:id==1?0xbf905b:0x687286,SILK};
+ auto trim=[&](float p,float r,Material color){
+  sweep([&](float u){return drape(.012f+.688f*u,p,.208f);},[&](float u){return r*sm(.0f,.048f,u)*sm(1,.89f,u);},color,58,6);
+ };
+ trim(.297f,.127f,silkThread);
+ trim(.554f,.101f,silkThread.dim(.86f));
+ trim(.633f,.064f,silkThread.dim(.71f));
+ for(int j=0;j<13;j++){
+  float v0=.046f*j+.052f;
+  for(float s:{-1.f,1.f})sweep([&](float u){
+   return drape(v0+u*.045f,.431f+s*.089f*sin(PI*u),.216f);
+  },[&](float u){return .049f+.017f*sin(PI*u);},silkThread.dim(.83f),10,4);
+ }
+ if(over&&id!=2){
+  V at=drape(.26f,.73f,.611f);
+  Axis pin={at,b.r,b.u,b.f};
+  Material frame{0xc09b5c,GOLD},stone{id?0xa9673c:0x87af9c,GLAZE};
+  ball(pin,{1.13f,1.49f,.49f},frame,20);
+  ball(pin.at({0,0,.298f}),{.866f,1.18f,.449f},stone,20);
+  ball(pin.at({0,-1.59f,0}),{.18f,.37f,.28f},frame,12);
+ }
  for(float p:{-.041f,.21f,.257f,.484f}){
   sweep([&](float v){return drape(v,p,.079f);},[&](float){return p==.21f?.144f:.075f;},
    p<0?under.dim(1.03f):p==.21f?cloth.dim(.53f):cloth.dim(.93f),60,6);
@@ -264,7 +289,7 @@ void mantle(Axis b,int id){
   float f=r+.27f*sinf(9*q+3*theta)+.22f*billow(6*theta-5*q)+.19f*cosf(17*q-theta)+.12f*sinf(22*theta+29*q);
   return V{(12.83f+f*cosf(theta))*s,62.43f-2.18f*c-11.17f*run+1.13f*sinf(q*3.f)+f*sinf(theta), (10.8f+f*cosf(theta))*c+5.21f*run};
  };
- Material fur=id==0?Material{0x625446,HAIR}:Material{0x5d4a3e,HAIR};
+ Material fur=id==0?Material{0x817268,HAIR}:Material{0x63483c,HAIR};
  patch(38,92,fur,[&](float u,float v){return b(curve(v,u*TAU));},true);
  wash(38,92,[&](float u,float v){return .58f+.29f*sinf(TAU*u)+.17f*rnd()+.14f*sinf(76*v+13*u);});
  int count=(id==0&&(T>=52.25&&T<53.79||T>=55.08&&T<57.083)||id==1&&T>=53.79&&T<55.08)?5130:1640;

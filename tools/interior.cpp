@@ -2,6 +2,7 @@
 // Each piece has one animated local space and a small set of signed 8-bit
 // corrective shapes. A greedy matrix cross approximation selects those shapes
 // directly from the performance. It has no training or library dependencies.
+#define DYNAMIC_IRIS
 #include "mesh.hpp"
 #include <cassert>
 #include <array>
@@ -55,7 +56,7 @@ struct Piece{
   size_t rows=keys.size(),cols=n*3;
   if(rows<2)return;
   float worst=0;
-  for(int iteration=0;iteration<24;iteration++){
+  for(int iteration=0;iteration<32;iteration++){
    size_t best=0;
    worst=0;
    for(size_t k=0;k<delta.size();k++){
@@ -92,6 +93,38 @@ struct Piece{
   while(ftell(stdout)%4)putchar(0);
  }
 };
+// The four lamp samples leave terraces across a cheek as the actor turns.
+// Diffuse visibility over the skin mesh only, keeping the actual geometry,
+// lip colour, lashes and other materials sharp. The eye margins are separate
+// islands and so never receive light from the opposite lid.
+void softenSkinShadows(){
+ vector<array<U,3>> skin;
+ vector<U> nodes;
+ for(U i=0;i<points.size();i++)if(points[i].material==SKIN)nodes.push_back(i);
+ if(nodes.empty())return;
+ for(size_t i=0;i<triangles.size();i+=3){
+  U a=triangles[i],b=triangles[i+1],c=triangles[i+2];
+  if(points[a].material==SKIN&&points[b].material==SKIN&&points[c].material==SKIN)
+   skin.push_back({a,b,c});
+ }
+ vector<V> light(points.size()),sum(points.size());
+ vector<float> degree(points.size(),0);
+ for(auto i:nodes){
+  auto &p=points[i];light[i]={p.key,p.rim,p.ambient};
+ }
+ for(auto t:skin)for(auto i:t)degree[i]+=2;
+ for(int it=0;it<14;it++){
+  for(auto i:nodes)sum[i]=V{};
+  for(auto t:skin){
+   auto [a,b,c]=t;
+   sum[a]+=light[b]+light[c];sum[b]+=light[c]+light[a];sum[c]+=light[a]+light[b];
+  }
+  for(auto i:nodes)if(degree[i]>0)light[i]=mix(light[i],sum[i]*(1.f/degree[i]),.7f);
+ }
+ for(auto i:nodes){
+  auto &p=points[i];p.key=light[i].x;p.rim=light[i].y;p.ambient=light[i].z;
+ }
+}
 vector<Vertex> all;
 vector<U> ind;
 vector<Part> bounds;
@@ -139,6 +172,7 @@ void generate(float from,float until,float base,vector<float> times,Gen generate
    bake({-295+72*cosf(angle),295,-400+72*sinf(angle)},1,.25);
    bake({495*cosf(angle),114+112.f*j,495*sinf(angle)},2,.25);
   }
+  softenSkinShadows();
  }else for(auto &p:points){p.key=p.rim=p.ambient=.93;}
  U start=0;
  for(U i=0;i<pieces.size();i++){
@@ -174,7 +208,7 @@ vector<float> range(int a,int b,int step=1){
  return out;
 }
 int main(){
- scalar(0x32495848);scalar(540);scalar(9);scalar(0);
+ scalar(0x33495848);scalar(540);scalar(9);scalar(0);
  for(int f=1116;f<1656;f++){
   T=f/24.f; stage();
   vec(lens.eye);vec(target);number(spanWidth);

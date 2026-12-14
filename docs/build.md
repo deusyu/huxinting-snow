@@ -41,6 +41,12 @@ python3 tools/site.py
 
 [预处理脚本](../tools/interior.py)从原始场景抽取可移植的几何和动作函数，用[网格处理](../tools/mesh.cpp)和[动作编码](../tools/interior.cpp)产出 `site/interior-stage.bin.gz`。第二条命令生成 `site/welcome.bin.gz`，仅更新靠岸时的三人和炉火。临时文件放在 `build/interior`。预处理依赖源文件中的具体函数和调用方式，改结构时需要一起检查提取规则。
 
+### 人物造型
+
+[面部](../src/heads.hpp)里的 `Face` 使用头部局部坐标。青衣客、褐衣客和童子分别取 `id` 0、1、2。鼻梁、眼窝和颧骨由同一张曲面塑形。眉毛、唇角和[须发](../src/coiffure.hpp)跟随这张曲面移动。改动下颌后，记得检查侧脸、说话时的下唇和胡须根部。
+
+眼睛数据的红色通道保存每一帧到虹膜中心的距离，另外两个通道定位内外眼角和上下眼睑。[着色器](../site/interior.js)据此绘出瞳孔、虹膜和眼睑下的阴影。眼神跟随[表演](../src/performance.hpp)中的注视目标。改动眼睛编码时需一起重建并更新 `interior-stage.bin.gz` 和 `interior.js`。
+
 建议在横屏和竖屏检查 49.4 秒的挑檐、53.26 秒的青衣客、54.88 秒的褐衣客、59 秒的壶嘴、60.8 秒的持杯手和 69 秒的灯。拖动后再回正，确认相机没有穿过人物。室外的镜头和光照在 [lake.js](../site/lake.js)，瓦当、乌篷和人物在 [details.js](../site/details.js)。修改后重新运行 `python3 tools/site.py` 即可。
 
 ## 离线验证

@@ -26,7 +26,7 @@ uniform int modes, sourceIndex, pointCount;
 uniform mat3 orientation;
 uniform vec3 origin;
 uniform vec3 eyes;
-uniform float weight[24];
+uniform float weight[32];
 vec4 fetchValue(highp sampler2D grid, int k){
   return texelFetch(grid,ivec2(k&2047,k>>11),0);
 }
@@ -48,9 +48,9 @@ void main(){
       float first=fetchValue(iris,point+pointCount*int(eyes.x)).r;
       float last=fetchValue(iris,point+pointCount*int(eyes.y)).r;
       float dye=mix(first,last,eyes.z);
-      // Preserve the scalar until after interpolation. It contains animated
-      // iris striations, the lid shadow, limbal ring and wet lower margin.
-      C=vec3(dye);
+      // Interpolate the moving iris radius before shading. The static
+      // channels follow the skin on either side of the palpebral fissure.
+      C=vec3(dye,pigment.gb);
     }
     N=orientation*N;
     P=orientation*P+origin;
@@ -156,6 +156,19 @@ float fibres(vec3 p, bool collar){
   return .68*fleece*(1.-smoothstep(.1,.42,width))+
          .97*strand*(1.-smoothstep(.041,.19,width));
 }
+// Interlocked lozenges woven into the darker silk. Work in the rest
+// frame so the pattern moves with a sleeve and fades in wide shots.
+float damask(vec2 st){
+  vec2 q=st*vec2(.247,.224);
+  float px=max(fwidth(q.x),fwidth(q.y));
+  vec2 a=abs(fract(q)-.5);
+  vec2 b=.5-a;
+  float band=abs(abs(a.x+a.y-.5)-.042);
+  float petal=min(length(a),length(b));
+  float seam=1.-smoothstep(.009,.024+px,min(band,abs(petal-.084)));
+  return (.83*seam+.54*(1.-smoothstep(.02,.049+px,petal)))*
+    (1.-smoothstep(.035,.161,px));
+}
 vec3 illuminate(float flicker){
   vec3 eyeRay=normalize(eye-P),n=normalize(N+vec3(.000001));
   vec3 surface=normalize(cross(dFdx(P),dFdy(P))+vec3(.0000001));
@@ -194,15 +207,37 @@ vec3 illuminate(float flicker){
       float thread=(noise(uv*vec2(5.7,1.2))+noise(uv*vec2(1.1,5.6))-1.);
       pigment*=.96+.32*fb(uv*.41)+.25*thread+.22*grain;
       shine=.004;rough=.68;
+      if(M==3&&portrait==0){
+        float dye=max(max(C.r,C.g),C.b);
+        float silk=smoothstep(.124,.216,dye)*(1.-smoothstep(.412,.52,dye));
+        float motif=damask(uv*.936)*silk;
+        pigment*=1.+.24*silk+.29*motif;
+        pigment+=vec3(.012,.009,.005)*motif;
+        rough-=.204*silk;
+        shine+=.006*motif+.002*silk;
+      }
     }
   }else if(M==1){
     // Blush follows the lift of the malar plane. Small detail is locked
     // to the rest mesh, so pores stay in place as the head turns.
     float flush=portrait>0 ? bell((abs(local.x)-4.15)*.52)*bell((local.y+2.07)*.81) : 0.;
-    pigment*=mix(vec3(.90,1.035,1.23),vec3(1.03,.93,1.17),flush);
-    pigment*=1.+.046*fb(uv*1.6)+.059*grain;
-    shine=portrait==3?.009:.0048;
-    rough=.37+.07*grain;
+    pigment*=mix(vec3(.90,1.038,1.24),vec3(1.009,.962,1.16),flush);
+    pigment*=1.+.021*fb(uv*1.6)+.029*grain;
+    shine=portrait==3?.013:.0059;
+    if(portrait==1){
+      float crest=bell(local.x*1.79)*bell((local.y+1.99)*.53);
+      float tip=bell((local.x+.11)*2.05)*bell((local.y+2.90)*4.3);
+      pigment*=1.+.089*tip;
+      // Vellus texture and uneven colour are strongest on cheeks and
+      // the wings of the nose. Fall off before they reach a lash line.
+      float pore=bell((local.y+2.4)*.46)*smoothstep(1.,3.7,abs(local.x));
+      float fine=noise(uv*8.3)-.5;
+      rough+=.061*pore*fine;
+      pigment*=1.+pore*(fine*.064+vec3(.014,.044,.057)*fb(uv*2.3));
+      shine+=.0037*crest;
+      pigment*=1.+.072*crest;
+    }
+    rough=.356+.048*grain;
   }else if(M==2){
     vec2 plane=abs(n.y)>.6?P.xz:abs(n.x)>.6?P.zy:P.xy;
     if(abs(n.y)<.6)plane=plane.yx;
@@ -245,20 +280,21 @@ vec3 illuminate(float flicker){
     vec3 candle=normalize(vec3(sign(P.x)*43.,111.,-111.)-P);
     vec3 edge=normalize(vec3(sign(P.x),.43,-.47));
     vec3 light=.39*moon*sat(dot(n,edge)+.17)+.48*paper*sat(dot(n,candle)+.17);
-    if(M==1&&portrait==0)fuzz*=.17;
+    if(M==1)fuzz*=portrait==0?.17:.63;
+    if(M==4&&!fur)fuzz*=.61;
     if(fur)light*=.53;
     c+=fuzz*(.28*moon*shade.y*sat(rim+.32)+.13*paper*shade.x*k*sat(direct+.23)+.079*coals*b*sat(heat+.1)+light);
     if(M==4){
       // A silk-like longitudinal lobe reveals parallel strands in dark hair.
       vec3 tangent=normalize(orientation*vec3(.12*rest.x,.95,-.25));
       float sheen=bell(dot(normalize(L+eyeRay),tangent)*3.);
-      c+=(.004+.03*sheen)*(.72+fibre)*(.34+.66*shade.z)*
+      c+=(.004+.023*sheen)*(.74+fibre)*(.34+.66*shade.z)*
         (paper*sat(direct+.26)+moon*sat(rim+.72));
       if(fur)c*=max(.32,.84+.27*fibre);
       if(portrait==4){
         // Fine side stubble receives light scattered by the skin below.
         float side=smoothstep(2.95,3.93,abs(local.x))*bell((local.y+5.74)*.61);
-        c+=side*vec3(.143,.067,.041)*(.31+.64*sat(direct+.29));
+        c+=side*vec3(.066,.032,.020)*(.31+.64*sat(direct+.29));
       }
     }
   }
@@ -273,14 +309,18 @@ vec3 illuminate(float flicker){
   }
   c*=.58+.42*sqrt(sat(shade.z));
   if(M==8){
-    float dye=C.r, white=smoothstep(.28,.47,dye);
-    vec3 iris=mix(vec3(.009,.010,.012),vec3(.16,.065,.019),smoothstep(.072,.345,dye));
-    vec3 sclera=vec3(.93,.81,.78)*dye*dye;
-    c=mix(iris,sclera,white)*(.34+.246*diffuse);
-    // A cool band of reflected snow under the warm moving catchlight.
-    float y=local.y-(portrait==5?-.48:.135);
-    float band=bell((y-.16)*13.)*(1.-smoothstep(.33,1.25,abs(abs(local.x)-3.12)));
-    c+=vec3(.014,.021,.026)*band+.0012*glint;
+    float d=C.r/.57,u=2.*C.g-1.,v=C.b;
+    float penumbra=.84-.52*smoothstep(.38,1.,v);
+    float limbus=smoothstep(.425,.52,d)*(1.-smoothstep(.787,.97,d));
+    float irisLight=(.37+.73*(1.-v))*(.89+.19*noise(vec2(u*81.,d*4.)));
+    vec3 iris=vec3(.006,.006,.008)+vec3(.117,.049,.016)*limbus*irisLight;
+    float tear=smoothstep(.52,1.,-u);
+    vec3 white=mix(vec3(.557,.478,.441),vec3(.29,.087,.053),tear)*(1.-.53*u*u);
+    c=mix(iris,white,smoothstep(.966,1.057,d))*penumbra*(.39+.258*diffuse);
+    // The warm, round catchlight is geometric. Cool reflection from
+    // the snow and the wet line vanish as the eyelids come together.
+    float band=bell((v-.676)*10.)*(1.-smoothstep(.61,1.14,d));
+    c+=vec3(.012,.022,.034)*band+vec3(.079,.062,.043)*bell((v-.082)*17.)*(1.-u*u)+.001*glint;
   }
   if(M==0&&portrait==3){
     // The lip occludes both sides of the smile, even when the teeth show.
@@ -526,7 +566,7 @@ function renderer(gl, data) {
   const u32 = () => read(Uint32Array)[0]
   const real = () => read(Float32Array)[0]
   const floats = n => read(Float32Array,n).slice()
-  if(u32()!==0x32495848)throw Error('亭内演出版本不匹配')
+  if(u32()!==0x33495848)throw Error('亭内演出版本不匹配')
   const frames=u32(), count=u32()
   cursor+=4
   const camera=floats(7*frames)
@@ -613,7 +653,7 @@ function renderer(gl, data) {
     const parts=[]
     for(let j=0;j<sections;j++){
       const n=u32(),length=u32(),rank=u32(),hasEyes=u32()
-      if(rank>24||first+n>points||offset+length>size)throw Error('亭内动作不完整')
+      if(rank>32||first+n>points||offset+length>size)throw Error('亭内动作不完整')
       const axes=floats(keys*12), curves=floats(keys*rank)
       const poses=rank?texture(n*rank,true):empty
       const pupils=hasEyes?texture(n*keys,false):empty
@@ -709,7 +749,7 @@ function renderer(gl, data) {
     gl.uniform2f(u.focus,depth,guest||group ? .31 : speaker ? 1 : t>=67.25 ? .54 : .77)
   }
   const pass=focusPass(gl,program)
-  const axis=new Float32Array(12),weights=new Float32Array(24)
+  const axis=new Float32Array(12),weights=new Float32Array(32)
   function interval(times,t) {
     let i=0,j=times.length-1
     while(i+1<j) {

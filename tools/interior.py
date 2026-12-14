@@ -29,7 +29,8 @@ heads = read("heads.hpp").replace('if(f<0||abs(r)>.5f+19*s||abs(u)>.282f+24*s)re
 heads = heads.replace('if(lift>.025f)', '').replace('if(r>.005f)', '').replace('if(gap>.046f)', '')
 heads = heads.replace('near?270:120','near?191:120').replace('near?204:88','near?148:88')
 heads = heads.replace('near?88:36','near?59:36').replace('near?26:12','near?20:12')
-heads = heads.replace('near?1570:355','near?1120:355')
+hair = read("coiffure.hpp").replace('near?1570:355','near?1230:355')
+(work/'coiffure.hpp').write_text(hair)
 heads = heads.replace('skull();ear(-1);ear(1);eyes(-1);eyes(1);mouth();beard();hair();',
  'joint(a,.023);skull();ear(-1);ear(1);joint(a,.012);eyes(-1);eyes(1);joint(a,.012);mouth();joint(a,.036);beard();hair();')
 (work/'heads.hpp').write_text(heads)

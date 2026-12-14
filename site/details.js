@@ -382,70 +382,206 @@ export function skiff(g,R) {
  }
 }
 
-// Build a face from the planes of brow, cheek, and jaw rather than a sphere.
-// The eye and moustache strokes follow the planes when viewed from either side.
+// Work in millimetres on the head. The same continuous surface supports
+// the cheek, nose, eyelids, lips and all the rooted facial hair.
+const sat=v=>Math.max(0,Math.min(1,v))
+const tint=(a,b,f)=>{
+ const t=sat(f)
+ return Math.round(mix(a>>16,b>>16,t))<<16|Math.round(mix(a>>8&255,b>>8&255,t))<<8|Math.round(mix(a&255,b&255,t))
+}
+const bell=t=>exp(-t*t)
 function face(g,R,h,collar,skin) {
- const {grid,rod,orb}=g,y=collar+.137,hair=0x211e23
- const profile=[
-  [-.142,.087,.019,.011],[-.133,.077,.048,.039],[-.119,.058,.079,.058],
-  [-.09,.041,.108,.076],[-.073,.043,.108,.084],[-.048,.041,.112,.094],
-  [-.026,.04,.117,.099],[-.011,.041,.112,.1],[.006,.04,.12,.099],
-  [.033,.036,.118,.098],[.068,.029,.109,.096],[.099,.028,.093,.074],
-  [.128,.027,.04,.034]
+ const {grid,rod,orb}=g,cy=collar+.156
+ // Height, front of the face, cheek half-width and rear of the skull.
+ const planes=[
+  [-137,105,1,104],[-130,128,30,59],[-119,141,48,23],[-108,145,59,-7],
+  [-94,145,68,-32],[-77,149,75,-53],[-61,148,80,-69],[-40,149,87,-79],
+  [-25,149,91,-83],[-10,149,92,-84],[4,155,93,-82],[22,155,93,-81],
+  [44,151,91,-77],[67,141,88,-69],[91,120,79,-55],[114,96,59,-26],[133,43,1,42]
  ]
- rod([.001,collar-.044,0],[.018,y-.047,0],.079,.084,shade(skin,.73),17)
- grid(44,profile.length-1,(u,v)=>{
-  const [yy,x,rx,rz]=profile[Math.round(v*(profile.length-1))],a=tau*u
-  const cheek=.008*exp(-((yy+.03)**2)*1600)*sin(a*2)**2
-  return [x+rx*cos(a)+cheek,y+yy,rz*sin(a)]
- },(u,v)=>shade(skin,(.66+.32*v+.115*cos(tau*u))*(Math.round(v*(profile.length-1))===7?.88:1)))
- orb(.012,y+.034,0,.119,.117,.105,hair,0,20)
- // Side-lit bridge, alae and a short shadow under the nose.
- sweep(grid,[.15,y+.013,0],[.155,y-.01,0],[.171,y-.043,0],.007,.014,skin,12,7)
- orb(.171,y-.045,0,.015,.012,.016,shade(skin,1.06),0,12)
+ const section=y=>{
+  let i=0
+  while(i<planes.length-2&&y>planes[i+1][0])i++
+  const lo=planes[Math.max(i-1,0)],a=planes[i],b=planes[i+1],hi=planes[Math.min(i+2,planes.length-1)]
+  const d=b[0]-a[0],v=sat((y-a[0])/d),u=1-v
+  return [1,2,3].map(j=>mix(a[j],b[j],v*v*(3-2*v))+d*u*v*(u*(b[j]-lo[j])/(b[0]-lo[0])-v*(hi[j]-a[j])/(hi[0]-a[0])))
+ }
+ const relief=(y,z)=>{
+  const q=Math.abs(z)
+  const bone=9*bell((q-51)/23)*bell((y+29)/18)+5*bell((q-41)/24)*bell((y-4)/10)
+  const temple=-6*bell((q-38)/20)*bell((y+9)/10)-2*bell((q-24)/15)*bell((y+19)/8)
+  const nose=(16*bell((y+23)/28)+15*bell((y+40)/11))*bell(q/(10+4*bell((y+42)/12)))
+  const tip=10*bell((q-14)/7)*bell((y+43)/7)-4*bell(q/15)*bell((y+53)/4)
+  const lip=3*bell(q/25)*bell((y+65)/10)+3*bell(q/29)*bell((y+104)/11)
+  return bone+temple+nose+tip+lip
+ }
+ const pos=(x,y,z)=>[.001*x,cy+.001*y,.001*z]
+ const at=(y,z,d=0)=>{
+  const [front,w,rear]=section(y)
+  return pos(front-(front-rear)*.5*(1-Math.sqrt(Math.max(0,1-(z/w)**2)))+relief(y,z)+d,y,z)
+ }
+ const scalp=(angle,y,offset=0)=>{
+  const [front,w,rear]=section(y)
+  return pos(mix(rear,front,.5+.5*cos(angle))+offset*cos(angle),y,(w+offset)*sin(angle))
+ }
+ const facePoint=(u,v,paint)=>{
+  const y=mix(-137,133,v),a=tau*(u-.5),angle=a-.72*sin(a)
+  const [front,w,rear]=section(y),z=w*sin(angle),q=Math.abs(z),f=cos(angle)
+  const x=mix(rear,front,.5+.5*f)+relief(y,z)*sat(f*4)
+  if(!paint)return pos(x,y,z)
+  // Warmer across the nose and over the malar planes, cool on the temples.
+  const cheek=bell((q-48)/23)*bell((y+34)/21)
+  let tone=tint(skin,0xcc7351,.32*cheek+.24*bell(q/21)*bell((y+42)/18))
+  tone=tint(tone,0x39201e,.52*bell((q-36)/23)*bell((y+7)/10)+.48*bell(q/19)*bell((y+54)/6))
+  const arch=bell((q-36)/27)*bell((y-1)/6)
+  const mask=sat(.37+.58*sat(f*1.36)-.42*sat((y-13)/63)-.43*sat((-y-60)/62))
+  return shade(tone,Math.max(.26,mask+.11*arch+.12*cheek+.17*bell(q/8)*bell((y+23)/25)-.052*z/w))
+ }
+ grid(h?94:124,h?66:89,(u,v)=>facePoint(u,v,false),(u,v)=>facePoint(u,v,true),.43)
+ grid(40,8,(u,v)=>pos(6+15*v+(66+10*v)*cos(tau*u),-221+171*v,(63+12*v)*sin(tau*u)),(u,v)=>shade(skin,.49+.27*sin(PI*v)),.39)
+ // The tags above 2 are local to the ferryman. His pose driver resolves
+ // them to ordinary pigments before the first frame.
+ const eyelid=h?.28:3,wet=h?.42:4,catchlight=h?.84:5
  for(let s of [-1,1]){
-  orb(.157,y-.048,s*.013,.011,.01,.01,skin)
-  orb(.166,y-.055,s*.012,.006,.003,.005,bark,0,6)
-  orb(.024,y-.02,s*.097,.018,.03,.012,shade(skin,.97))
-  orb(.028,y-.02,s*.107,.011,.019,.005,shade(skin,.68),0,8)
-  sweep(grid,[.061,y+.066,s*.095],[.059,y-.008,s*.101],[.051,y-.085,s*.073],.016,.009,hair,7,6)
-  sweep(grid,[.159,y+.004,s*.018],[.154,y+.016,s*.044],[.124,y+.01,s*.076],.0047,.0021,hair,7,8,.001)
-  // The lit sliver of the eye sits beneath a slightly lowered lid.
-  orb(.149,y-.012,s*.039,.005,.0045,.012,0x744732,0,10)
-  orb(.154,y-.012,s*.037,.003,.0039,.0051,0x1d1514,0,10)
-  sweep(grid,[.153,y-.013,s*.024],[.152,y-.005,s*.041],[.139,y-.011,s*.059],.0019,.0016,soot,6,7)
-  sweep(grid,[.151,y-.018,s*.029],[.149,y-.02,s*.045],[.14,y-.018,s*.058],.0011,.0011,shade(skin,.6),5,5)
-  orb(.157,y-.011,s*.036,.00075,.001,.0008,0xfeab65,.24,6)
-  sweep(grid,[.155,y-.08,0],[.152,y-.081,s*.017],[.143,y-.081,s*.027],.0029,.0019,0x492321,6,5)
-  sweep(grid,[.156,y-.066,0],[.161,y-.063,s*.034],[.135,y-.103,s*.051],.006,.003,hair,7,8)
-  for(let i=0;i<12;i++){
-   const k=R()*.009
-   sweep(grid,[.152+k,y-.064-k,s*.006],[.16+k,y-.072,s*.037],[.13+k,y-.105-k,s*.052],.0017,.0004,i===6?0x694f43:hair,3,5)
+  const side=(q,y,d=0)=>at(y,q*s,d)
+  const eye=(u,v,off=0)=>{
+   const a=sin(PI*u),q=18+37*u,axis=-11.3+2.45*u+.4*s
+   const y=axis+a*(7.35*v-3.2+.76*cos(PI*u))
+   return side(q,y,.58+3.7*a+1.7*a*sin(PI*v)+off)
   }
+  // Shape the visible iris with the aperture itself. No separate eyeball
+  // can poke through the canthus, even when the oarsman blinks.
+  grid(36,14,eye,(u,v)=>{
+   const a=sin(PI*u),z=(u-.50)*37+1.3*s,y=a*(7.35*v-3.71+.76*cos(PI*u))
+   const d=Math.hypot(z,y)
+   const white=shade(0xd9b697,.51+.32*a-.27*v*v)
+   const iris=tint(0x201513,0x82502c,.86*bell((d-3.85)/1.7)*sat(.71-y*.14))
+   return tint(iris,white,(d-6.03)*1.24)
+  },wet)
+  const [px,py,pz]=eye(.434-.034*s,.612,1.08)
+  orb(px,py,pz,.00094,.00106,.00104,0xffdfab,catchlight,8)
+  const fold=(u,v,upper)=>{
+   const b=eye(u,upper?1:0)
+   const q=18+37*u,a=sin(PI*u),rise=(upper?5.6:-4.5)*a
+   return side(q,(b[1]-cy)*1000+v*rise,.88+a*(4.15-3.91*v+1.22*sin(PI*v)))
+  }
+  grid(26,5,(u,v)=>fold(u,v,true),(u,v)=>tint(0x311d18,skin,Math.min(.91,v*1.49)),eyelid)
+  grid(26,4,(u,v)=>fold(u,v,false),(u,v)=>tint(0x6f3c2d,skin,.82*v),eyelid)
+  grid(24,1,(u,v)=>eye(u,1-v*.172,.62),0x221818,eyelid)
+  grid(23,2,(u,v)=>fold(u,.83+v*.17,true),0x754731,eyelid)
+  // Fold beneath the lower lid and two crow's feet.
+  grid(20,1,(u,v)=>side(24+33*u,-16-3.7*sin(PI*u)+2*u-v*1.15*sin(PI*u),.74),shade(skin,.67),.38)
+  for(let n=0;n<2;n++)grid(9,1,(u,v)=>side(54+13*u,-10.2+n*2.3+u*(n*4-2)-1.12*v*(1-u),.68),shade(skin,.67),.34)
+  const brow=(u,v)=>{
+   const q=13+57*u,y=4.2+5.7*sin(PI*u*.87)-1.3*u+1.8*s*(1-u)
+   return side(q,y+(v-.5)*7.5*(.35+.82*sin(PI*u)**.5)*(1-u**3)+.47*cos(u*38+v*3),1+1.3*sin(PI*v))
+  }
+  grid(36,5,brow,(u,v)=>tint(0x302020,0x92664c,.63*v*v+.16*sin(u*35+v*3)),.26)
+  for(let i=0;i<34;i++){
+   const u=R()*.95,v=R()*.64
+   const p=brow(u,v),q=brow(Math.min(.99,u+.024+.085*R()),v+.31+.19*R())
+   p[0]+=.0013;q[0]+=.0011
+   rod(p,q,.00043,.00012,i%6?0x3a2923:0x92694d,3,.31)
+  }
+  // The alae and nostril creases sit flush with the sculpted nasal bridge.
+  grid(16,4,(u,v)=>side(5+12*u,-48.1+1.9*sin(PI*u)-2.7*v*sin(PI*u),1.21),0x613726,.41)
+  grid(14,1,(u,v)=>side(17+3*sin(PI*u),-49+12*u+v*.92,.54),shade(skin,.57),.35)
+  grid(19,2,(u,v)=>side(22+13*u+4*sin(PI*u),-49-28*u+1.4*v*sin(PI*u),.65),shade(skin,.78),.41)
+  // Ears, helix, lobe and tucked-back hair at the temple.
+  orb(.029,cy-.018,s*.093,.016,.03,.009,shade(skin,.86),.37,16)
+  orb(.029,cy-.016,s*.099,.009,.02,.005,shade(skin,.59),.31,12)
+  sweep(grid,pos(35,-32,s*100),pos(9,24,s*107),pos(41,1,s*97),.0031,.0018,skin,7,9)
+ }
+ const hair=h?0x271e1e:0x382b26
+ // The temples are draped over the same skull as the cheek rather than
+ // being separate sideburn blocks. A dark cloth ties the hair under the hat.
+ const hairline=a=>{
+  const q=Math.abs(a)
+  return 62-13*q-12*bell((q-.91)/.12)-63*bell((q-1.28)/.155)-84*sat((q-1.12)/.87)+2*sin(9*a)
+ }
+ grid(114,18,(u,v)=>{
+  const a=tau*(u-.5),y=mix(hairline(a),132,v)
+  return scalp(a,y,.95+4.1*sin(PI*v)**.5+.48*cos(51*a+v*3))
+ },(u,v)=>shade(hair,.77+.18*cos(tau*u*37+v*4)),.29)
+ for(let s of [-1,1])for(let i=0;i<48;i++){
+  const a=s*(1.04+.39*R()),y=hairline(a)-14*R()
+  const t=i%7?0x342625:0x775c47
+  grid(1,7,(u,v)=>scalp(a+s*(.004*u+.13*v),mix(y,52,v),1.2+3*sin(PI*v*.7)),t,.23)
  }
  if(!h){
-  orb(.152,y-.084,0,.0048,.005,.021,0x281a17,0,14)
-  sweep(grid,[.147,y-.084,-.022],[.165,y-.091,0],[.147,y-.084,.022],.003,.002,0x995c46,8,10)
+  const band=(u,v)=>{
+   const a=tau*(u-.5)
+   return scalp(a,20+15*cos(a)-7*sin(a)+29*v+1.4*sin(5*a+v*2),5.3+1.6*sin(PI*v)+.83*cos(v*15+sin(a*3)))
+  }
+  grid(85,11,band,(u,v)=>shade(0x363039,.81+.22*sin(v*13+u*4)),.21)
+  for(let i=0;i<2;i++)grid(85,1,(u,v)=>{
+   const q=band(u,.061+.107*i+.022*v)
+   q[0]+=.0009*cos(tau*(u-.5))
+   q[2]+=.0009*sin(tau*(u-.5))
+   return q
+  },i?0x7b5840:0x907355,.27)
  }
- for(let i=0;i<104;i++){
-  const a=(R()-.5)*3.2,l=(h?.091:.046)*(.59+.46*R())*(.27+.78*cos(a))
-  const z=.075*sin(a),x=.056+.091*cos(a)
-  sweep(grid,[x,y-.093,z],[x+.012,y-.131,z*.92],[x-.008,y-.131-l,z*.61],.0058,.0008,i%8?hair:0x59483d,3,3)
+ // Fit the lower lip around a recessed mouth. Its opposing surfaces travel
+ // apart as the jaw descends, leaving a continuous, dark inner edge.
+ const mouth=(u,v,d=0)=>{
+  const z=51*(u-.5),a=sin(PI*u)**.72
+  const y=-72.9+2.6*(z/25)**2-.77*bell(z/5)+1.5*a*(v-.5)
+  return at(y,z,1.2+d)
+ }
+ const lips=h?.43:6
+ grid(30,5,mouth,0x391e18,lips)
+ for(let s of [-1,1])grid(36,6,(u,v)=>{
+  const a=sin(PI*u)**.72
+  const p=mouth(u,s>0?1:0)
+  return at((p[1]-cy)*1000+s*(s>0?4.6:6.3)*v*a,p[2]*1000,.48+a*(.97+1.33*sin(PI*v)))
+ },(u,v)=>s>0?tint(0x6c3227,0x9c5740,v):tint(0x834433,0xa2533d,sin(PI*v)),s>0?.38:h?.41:7)
+ // Hair masses provide the silhouette. Narrow, tapered silver and russet
+ // strands follow their surface, rather than hanging as individual rods.
+ function beard(u,v,off=0){
+  const a=(u-.5)*2.95,q=Math.abs(a),t=cos(a)
+  const start=-84-7*bell((q-.48)/.29)+54*(q/1.48)**3+1.2*sin(26*a)+.86*sin(49*a)
+  const length=(h?114:73)*(1-(q/1.49)**1.66)+4*sin(7*a)+2*cos(25*a)
+  const y=start-v*length
+  const tip=sat((-y-106)/48)
+  const root=scalp(a,Math.max(-114,y),off+1+.86*cos(a*21+2*v)+4.4*sin(PI*v))
+  const w=1-.58*tip*tip
+  return [mix(root[0],.118+.024*t,tip)+.003*t*sin(v*3),cy+.001*y,root[2]*w]
+ }
+ grid(80,19,(u,v)=>beard(u,v,1.1),(u,v)=>shade(hair,.73+.13*sin(57*u+3*v)+.15*cos(99*u-2*v)+.62*bell(v*12)),.31)
+ for(let i=0;i<236;i++){
+  const t=.012+.976*R(),l=.58+.53*R(),phase=.058*(R()-.54)
+  const c=i%17===0?0x785b49:i%5===0?0x594031:i%2?0x392c26:0x271e21
+  grid(1,6,(u,v)=>beard(t+(u-.5)*.008*(1-v)+phase*v*v,v*l-.036,2.9+sin(v*3)),c,.29)
+ }
+ for(let s of [-1,1]){
+  function whisker(u,v,d=0){
+   const z=s*(1+41*u-5*v*sin(PI*u))
+   const y=-58-18*u**1.47-v*(6.6+3.55*sin(PI*u))-.51*cos(u*13)
+   return at(y,z,d+1.88+1.36*sin(PI*v))
+  }
+  grid(32,7,(u,v)=>whisker(u,v),hair,.28)
+  for(let i=0;i<52;i++){
+   const t=R()*.72,v=R()*.88
+   grid(1,6,(a,b)=>whisker(t+b*(1-t)*.94,v+.13*b+.11*(1-b)*a,1.16),i%6?0x392923:0x79573b,.31)
+  }
  }
 }
 function cap(g,R,y,h){
  const {grid,rod,orb}=g
  if(h){
   const p=(u,v,w=0)=>{
-   const a=tau*u,r=.131-.025*v+.004*sin(a*9)+.004*cos(a*5)+w
-   return [.017-.038*v+r*cos(a),y+.043+.147*v+.008*cos(a),r*sin(a)]
+   const a=tau*u,r=.143-.037*v+.002*sin(a*9)+.003*cos(a*5)+w
+   return [.019-.038*v+r*cos(a),y+.036+.144*v+.006*cos(a),r*sin(a)]
   }
   grid(68,7,(u,v)=>p(u,v),0x232431)
-  orb(-.021,y+.185,0,.108,.019,.106,0x292838,0,24)
-  grid(68,6,(u,v)=>p(u,.128*v,.005+.0023*sin(PI*v)),0x3f3630)
+  orb(-.021,y+.177,0,.107,.016,.106,0x292838,0,24)
+  grid(68,6,(u,v)=>p(u,.128*v,.005+.0023*sin(PI*v)),0x33252a)
   for(let i=0;i<10;i++)grid(1,7,(u,v)=>p((i+.29+.05*u+.065*v)/10,.122+.87*v,.003),0x3f3540)
   for(let s of [-1,1])grid(5,12,(u,v)=>[-.076-.098*v-.037*sin(v*PI)+.007*cos(tau*u),y+.115-.303*v+.005*sin(PI*u),s*(.083+.045*v+.031*(u-.5)+.013*sin(v*5))],0x28262e)
-  orb(.155,y+.057,0,.008,.014,.01,gold,0,8)
+  for(let i of [.023,.116,.154])grid(72,1,(u,v)=>p(u,i+.01*v,.008),0x785333)
+  grid(196,1,(u,v)=>p(u,.077+.02*cos(tau*u*26)+.009*v,.009),0x976d45)
+  orb(.172,y+.052,0,.007,.016,.012,gold,0,16)
+  orb(.177,y+.052,0,.006,.012,.008,0x39655e,.28,12)
  }else{
   const hat=(u,v,d=0)=>[.039+.324*v*cos(u*tau),y+.231-.16*v**.78-.028*v*cos(u*tau)+d,.329*v*sin(u*tau)]
   grid(72,8,(u,v)=>hat(u,v),0x6e5033)
@@ -456,72 +592,164 @@ function cap(g,R,y,h){
   grid(96,10,(u,v)=>hat(u,v,.017+.002*sin(tau*u*26)*v+.004*cos(tau*3*u+4*v)),snow)
   grid(96,5,(u,v)=>hat(u,1+.012*sin(PI*v),(.017+.002*sin(tau*u*26)+.004*cos(tau*3*u+4))*(1-v)),snow)
   orb(.039,y+.241,0,.023,.015,.023,snow,0,10)
-  for(let s of [-1,1])sweep(grid,hat(s*.23,.55),[.063,y-.099,s*.116],[.113,y-.139,0],.004,.004,timber,5,8)
+  for(let s of [-1,1])sweep(grid,hat(s*.235,.643),[.063,y-.099,s*.116],[.113,y-.139,0],.004,.004,timber,5,8)
  }
 }
 // The ferryman can lift his eyes without moving the shaft of the oar.
 export function ferrymanHead(g){
  const R=rng(1644)
- face(g,R,false,.518,0x966044)
- cap(g,R,.655,false)
+ face(g,R,false,.518,0xbb7957)
+ cap(g,R,.674,false)
+}
+// Catmull–Rom cloth sections, with a transported cross-section that
+// follows the arm through the bend of the elbow and into the wrist.
+function seam(points,t){
+ const x=sat(t)*(points.length-1),i=Math.min(points.length-2,Math.floor(x))
+ const a=points[Math.max(0,i-1)],b=points[i],c=points[i+1],d=points[Math.min(points.length-1,i+2)]
+ const u=x-i,v=1-u
+ return b.map((n,k)=>mix(n,c[k],u*u*(3-2*u))+.5*u*v*((c[k]-a[k])*v+(n-d[k])*u))
+}
+function sleeve(g,s,h,collar,wrist,c){
+ const {grid}=g
+ const elbow=[h?.18:.155,h?.131:s>0?.104:.238,s*(h?.247:.271)]
+ const line=[
+  [.0,collar-.102,s*.099,.089],
+  [.016,collar-.107,s*.184,.093],
+  [.056,collar-.183,s*.228,.088],
+  [...lerp([.069,collar-.208,s*.253],elbow,.62),.086],
+  [...elbow,.089],
+  [...lerp(elbow,wrist,.28),.083],
+  [...lerp(elbow,wrist,.61),.072],
+  [...lerp(elbow,wrist,.84),.068],
+  [...wrist,.063]
+ ]
+ const count=48,hoops=[]
+ let u=[0,1,0]
+ for(let i=0;i<=count;i++){
+  const a=seam(line,(i-.18)/count),b=seam(line,(i+.18)/count)
+  const x=b[0]-a[0],y=b[1]-a[1],z=b[2]-a[2],d=Math.hypot(x,y,z)
+  const dot=(x*u[0]+y*u[1]+z*u[2])/(d*d)
+  const ax=u[0]-dot*x,ay=u[1]-dot*y,az=u[2]-dot*z,n=Math.hypot(ax,ay,az)
+  u=[ax/n,ay/n,az/n]
+  const v=[(ay*z-az*y)/(n*d),(az*x-ax*z)/(n*d),(ax*y-ay*x)/(n*d)]
+  hoops.push({u,v,p:seam(line,i/count)})
+ }
+ const drape=(a,t)=>{
+  const elbows=bell((t-.49)/.18),wrinkle=bell((t-.79)/.089)
+  return .0036*cos(7*a+3*t)+.0015*sin(13*a+t*4)+.0026*cos(t*48+sin(a*2)*2)+
+   .0051*(elbows+wrinkle)*sin(61*t+sin(2*a)*3)
+ }
+ const ring=(a,t,off=0)=>{
+  const {u,v,p}=hoops[Math.round(t*count)]
+  const r=p[3]+drape(a,t)*(1-sat((t-.82)*11))+off
+  const x=r*cos(a),y=r*sin(a)
+  return [p[0]+u[0]*x+v[0]*y,p[1]+u[1]*x+v[1]*y-.015*sin(t*PI),p[2]+u[2]*x+v[2]*y]
+ }
+ const edge=h?0x533a36:0x26313d
+ grid(34,count,(u,v)=>ring(tau*u,v),(u,v)=>{
+  const b=1+.24*drape(tau*u,v)/.012+.06*sin(33*u)
+  return shade(v>.857?edge:c,b)
+ })
+ // Dyed bindings are rolled over the cloth and lined all the way into
+ // the cuff. Their warp follows the hand instead of cutting through it.
+ for(let i=0;i<2;i++){
+  const t=i?47:42,w=i?.003:.0026
+  grid(36,3,(u,v)=>ring(tau*u,(t+Math.round(v))/count,.002+w*sin(v*PI)),h?0x9d714a:0x665244)
+ }
+ grid(42,3,(u,v)=>ring(tau*u,1,.002*sin(PI*v)-.031*v),0x1c2027)
+ if(h)grid(156,2,(u,v)=>ring(tau*u,(44+Math.round(sin(tau*u*16)+v))/count,.0015),0x785643)
+}
+// Fingers wrap the same inclined cylinder as the scull. A right-handed
+// local frame keeps the knuckles and thumb on opposite sides of the shaft.
+function grip(g,s,focus,skin){
+ const {grid,orb}=g
+ const point=(x,y,z)=>[
+  focus[0]+.001*(.9789*x+.2047*z),
+  focus[1]+.001*(-.1532*x+.663*s*y+.7327*z),
+  focus[2]+.001*(.1357*x+.7487*s*y-.6492*z)
+ ]
+ const palm=[[-77,35,-18,25,30],[-56,32,-12,24,34],[-35,30,-4,18,39],[-14,32,0,15,43],[9,29,0,9,35]]
+ grid(20,15,(u,v)=>{
+  const [x,y,z,r,l]=seam(palm,v),a=tau*u
+  return point(x,y+r*cos(a),z+l*sin(a))
+ },(u,v)=>shade(skin,.65+.19*v+.13*cos(tau*u)),.31)
+ for(let i=0;i<4;i++){
+  const q=31-20.75*i,thick=i===3?9.1:i===2?10.6:11
+  const finger=(u,v,off=0)=>{
+   const a=1.61-(3.03-(i===3?.36:0))*v,b=u*tau
+   const knuckle=.97+.081*cos(14*v+.1)-.19*v
+   const width=thick*knuckle*Math.sqrt(sat((1-v)*8))
+   const r=29.7+width*cos(b)+1.7*cos(13*v)+off
+   return point(cos(a)*r,sin(a)*r,q-5.6*v+width*sin(b))
+  }
+  grid(14,22,finger,(u,v)=>shade(skin,.79+.16*cos(tau*u)+.09*cos(14*v+.27)-.13*v),.36)
+  grid(7,5,(u,v)=>finger((u-.5)*.13,.771+.102*v,.49),shade(skin,1.12),.36)
+ }
+ const thumb=[[-52,21,3,22],[-39,-1,21,18],[-23,-23,33,16],[4,-29,31,14],[22,-23,16,13],[26,-13,9,3]]
+ grid(14,21,(u,v)=>{
+  const [x,y,z,r]=seam(thumb,v),a=tau*u,b=2.2*v
+  return point(x+r*cos(a)*cos(b),y+r*cos(a)*sin(b),z+r*sin(a))
+ },(u,v)=>shade(skin,.77+.13*v+.08*cos(12*v)),.38)
+ orb(...point(23,-16,14),.011,.011,.011,shade(skin,.87),.31,8)
+ return point(-65,34,-12)
+}
+function cradle(g,s,skin){
+ const {grid,orb}=g,wrist=[.349,.202,s*.15]
+ const palm=[.401,.222,.135*s]
+ orb(...palm,.053,.041,.026,shade(skin,.89),.21,18)
+ sweep(grid,wrist,[.376,.215,.145*s],palm,.033,.036,shade(skin,.85),16,8)
+ for(let j=0;j<4;j++){
+  const y=.254-.018*j
+  const wrap=(u,v,d=0)=>{
+   const a=.145-(.9-.037*j)*v
+   const r=.139-.0003*(j-1)**2+.01*cos(u*tau)*Math.sqrt(sat(7*(1-v)))+.0015*cos(13*v)+d
+   return [.417-r*sin(a),y-.013*v+.0096*sin(tau*u)*Math.sqrt(sat(7*(1-v))),r*cos(a)*s]
+  }
+  grid(12,19,wrap,(u,v)=>shade(skin,.81+.11*cos(u*tau)+.07*cos(15*v)),.32)
+  grid(4,5,(u,v)=>wrap((u-.5)*.16,.735+v*.126,.00075),shade(skin,1.13),.28)
+ }
+ sweep(grid,[.358,.222,s*.146],[.374,.297,s*.131],[.429,.294,s*.082],.018,.012,skin,12,11)
+ orb(.429,.294,s*.082,.011,.012,.012,skin,.3,8)
+ return wrist
 }
 // Seated figures turn with the weight of the oar and the rolling hull.
 export function crew(g,R,scholar){
  const {grid,rod,orb}=g,h=scholar,c=h?0x392b34:0x253040
- const collar=h?.465:.518,skin=h?0xab6847:0x86563e
+ const collar=h?.465:.518,skin=h?0xc58860:0xae7052
  const cloak=(a,v,off=0)=>{
   const folds=.011*sin(18*a+v)+.015*sin(9*a-v*.61)
-  const r=.184+.071*sin(1.32*PI*v)+(.098+.044*h)*v+folds*(.4+v)+off
+  const r=.121+.132*sin(1.29*PI*v)+(.183+.044*h)*v+folds*(.4+v)+off
   const lap=Math.max(0,cos(a))**2
-  return [cos(a)*r-.114*v*v+.14*h*lap*v*v,collar+.021-(h?.738:.626)*v+.029*sin(6*a)*v*v+.134*lap*v*v,sin(a)*r*1.05]
+  return [cos(a)*r-.114*v*v+.14*h*lap*v*v,collar+.024-(h?.741:.629)*v+.029*sin(6*a)*v*v+.134*lap*v*v,sin(a)*r*1.05]
  }
- grid(96,16,(u,v)=>cloak(tau*u,v),(u,v)=>shade(c,.84+.086*sin(18*tau*u+v)+.19*sin(PI*v)))
+ grid(96,22,(u,v)=>cloak(tau*u,v),(u,v)=>shade(c,.84+.086*sin(18*tau*u+v)+.19*sin(PI*v)))
  for(let i of [.939,.96])grid(96,1,(u,v)=>cloak(tau*u,i+.011*v,.003),h?0x6c4636:0x4c4340)
  for(let s of [-1,1]){
-  grid(3,21,(u,v)=>cloak((.08+.24*u+.89*v)*s,.571*v,.008),shade(c,1.22))
-  const shoulder=[.025,collar-.047,s*.173]
-  const elbow=[.172,h?.164:s>0?.121:.261,s*.268]
-  const wrist=h?[.376,.224,s*.148]:s>0?[.441,.218,.3]:[.502,.484,.041]
-  const fist=h?[.415,.248,s*.129]:s>0?[.469,.218,.302]:[.545,.49,.061]
-  orb(...shoulder,.105,.092,.107,c,0,14)
-  sweep(grid,shoulder,[.033,collar-.16,s*.28],elbow,.11,.102,c,22,16,.012)
-  orb(...elbow,.114,.11,.111,c,0,16)
-  sweep(grid,elbow,lerp(elbow,wrist,.44),wrist,.105,.069,c,22,16,.012)
-  for(let i=0;i<4;i++){
-   const k=.72+.07*i
-   const r=.101-.004*i
-   rod(lerp(elbow,wrist,k),lerp(elbow,wrist,k+.07),r,r-.004,i===1?0x745344:0x342d2d,22)
-  }
-  rod(lerp(elbow,wrist,1),lerp(elbow,wrist,1.026),.085,.021,soot,22)
-  orb(...fist,.045,.049,.041,shade(skin,.79),0,14)
-  for(let i=0;i<4;i++){
-   const a=(i-1.5)*.019,z=fist[2]+s*.027
-   const base=[fist[0]+.012,fist[1]+a,z]
-   const next=[base[0]+.038,base[1]-.002,z-s*.021]
-   const end=[next[0]-.015,next[1]-.008,next[2]-s*.046]
-   sweep(grid,base,[next[0]+.012,next[1],next[2]],end,.012,.009,shade(skin,.92-.042*i),7,7)
-   orb(...end,.009,.009,.009,skin,0,6)
-  }
-  sweep(grid,[fist[0]-.021,fist[1]+.019,fist[2]+s*.014],[fist[0]-.005,fist[1]+.059,fist[2]-s*.015],[fist[0]+.038,fist[1]+.028,fist[2]-.021*s],.018,.014,skin,8,8)
+  const facing=(u,v,d=0)=>cloak((.63-2.47*v+.229*(u-.5))*s,.48*v,.006+.004*sin(PI*u)+d)
+  grid(8,32,(u,v)=>facing(u,v),(u,v)=>shade(h?0x6d4433:0x42505a,.91+.19*sin(PI*u)))
+  for(let r of [.061,.89])grid(1,32,(u,v)=>facing(r+.037*u,v,.002),h?0xb38857:0x9d825d)
+  const fist=s>0?[.469,.218,.302]:[.545,.49,.061]
+  const wrist=h?cradle(g,s,skin):grip(g,s,fist,skin)
+  sleeve(g,s,h,collar,wrist,c)
  }
- orb(.004,collar-.019,0,.193,.072,.184,c,0,18)
+ orb(.004,collar-.025,0,.149,.047,.14,c,0,18)
  if(h){
   face(g,R,h,collar,skin)
-  cap(g,R,collar+.137,h)
+  cap(g,R,collar+.156,h)
  }
  // A straw raincoat falls in two skirts over the shoulders. The passenger's
  // fur collar has a short nap with each tuft following the underlying cloth.
  const fur=h?0x372926:0x4b3d2e
  const coat=(a,v,r=0)=>{
   if(h){
-   const w=.097+.187*sin(v*PI*.603)+r
+   const w=.095+.18*sin(v*PI*.603)+r
    const roll=.038*sin(v*PI)+.008*cos(a*5-v)
    return [w*cos(a),collar+.046-.126*v+roll,w*sin(a)*(1+.091*sin(a)**2)]
   }
-  const w=.11+.194*sin(.5*PI*Math.min(1,v*2.6))+r
+  const w=.105+.216*sin(.5*PI*Math.min(1,v*3))+r
   return [w*cos(a)-.114*v,collar+.073-v*.68+.013*sin(a*3+v)+.02*sin(a*2)*v,w*sin(a)]
  }
- const span=h?5.08:4.14
+ const span=h?5.08:3.64
  grid(52,14,(u,v)=>coat(PI+span*(u-.5),v),fur)
  if(h)grid(52,3,(u,v)=>coat(PI+span*(u-.5),1+.15*v,-.061*v),0x291e1c)
  for(let i=0;i<(h?880:205);i++){
