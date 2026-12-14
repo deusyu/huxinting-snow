@@ -1,5 +1,6 @@
 """Build a single HTML reader for file:// use. Python 3.10+, no npm or network."""
 from base64 import b64encode
+from collections import Counter
 import html
 import json
 from pathlib import Path
@@ -11,6 +12,9 @@ OUT = ROOT / "build" / "offline" / "湖心亭看雪.html"
 # Both standard ESM import declarations (including re-exports) and import().
 MODULE = re.compile(r"""(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)(['"])(\.[./][^'"]+\.js)\1""")
 MODEL = re.compile(r"""fetch\(\s*new URL\(\s*['"](\./[\w./-]+\.bin\.gz)['"]\s*,\s*import\.meta\.url\s*\)\s*\)""")
+SVG = re.compile(r"""(?:(?P<attr>\b(?:src|href))\s*=\s*|\burl\(\s*)
+                     (?P<quote>['"]?)(?:\./)?(?P<file>[\w.-]+(?:/[\w.-]+)*\.svg)
+                     (?P=quote)(?(attr)(?=[\s/>])|\s*\))""", re.I | re.X)
 
 # Keep the large payloads outside the executable script. Only decode the
 # requested scene and soundtrack. Older WebKit uses the chunked atob path.
@@ -50,6 +54,40 @@ def asset(name):
 
 def js(value):
     return json.dumps(value, ensure_ascii=False).replace("<", r"\u003c")
+
+
+def embed_svg(page):
+    """Inline single uses directly. Share repeated artwork across CSS and HTML."""
+    counts = Counter(m["file"] for m in SVG.finditer(page))
+    repeated = [name for name, count in counts.items() if count > 1]
+    shared = {name: i for i, name in enumerate(repeated)}
+
+    def uri(name):
+        return "data:image/svg+xml;base64," + asset(name)
+
+    def replace(m):
+        name, attr = m["file"], m["attr"]
+        if name in shared:
+            i = shared[name]
+            return f'data-art-{attr}="{i}"' if attr else f"var(--art-{i})"
+        return f'{attr}="{uri(name)}"' if attr else f'url({uri(name)})'
+
+    page = SVG.sub(replace, page)
+    if not shared:
+        return page
+    # Resolve aliases while parsing, before the larger audio and scene blocks.
+    data = js([uri(name) for name in shared])
+    script = """<script>
+{
+  const art = """ + data + """
+  art.forEach((url,i)=>document.documentElement.style.setProperty('--art-'+i,'url('+url+')'))
+  for(const attribute of ['src','href']){
+    const key='data-art-'+attribute
+    for(const el of document.querySelectorAll('['+key+']'))el.setAttribute(attribute,art[el.getAttribute(key)])
+  }
+}
+</script>"""
+    return exact(page, "<noscript>", script + "\n<noscript>")
 
 
 def entry(src):
@@ -119,8 +157,8 @@ def package():
         css = exact(css, "./" + file, "data:" + mime + ";base64," + asset(file))
     page = exact(page, "<title>湖心亭看雪 · 张岱</title>", "<title>湖心亭看雪 · 张岱 · 离线版</title>")
     page = re.sub(r'^<(?:link rel="(?:canonical|preload|modulepreload)"|meta (?:property="og:|name="twitter:)).*\n', '', page, flags=re.M)
-    page = page.replace("./seal.svg", "data:image/svg+xml;base64," + asset("seal.svg"))
     page = exact(page, '<link rel="stylesheet" href="./snow.css">', '<style>' + css + '</style>')
+    page = embed_svg(page)
     page = exact(page, '<script type="module" src="./snow.js"></script>', '')
     page = exact(page, 'title="复制此刻的链接" aria-label="分享此刻"', 'title="复制时间和视角" aria-label="复制时间和视角"')
     page = re.sub(r'<a href="https://github\.com/[^"]+"[^>]*>[^<]+</a>', '<span>离线版</span>', page)

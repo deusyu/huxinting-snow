@@ -25,6 +25,8 @@ const now = () => target!==null ? target : Math.min(media.currentTime,duration)
 const isIntro=()=>body.classList.contains('opening')
 const chapterAt=t=>chapters.findLastIndex(([,s])=>s<=t)
 const sceneAt=t=>t>=46.5&&t<69?'room':'lake'
+const stops=[[115,403],[271,327],[378,183],[567,234],[653,331],[478,434]]
+const numerals='一二三四五六'
 const dialogs=[$('prefs'),$('reader')]
 const hasDialog=()=>dialogs.some(d=>d.open)
 const scenes={}, tasks={}, failed=new Set()
@@ -53,7 +55,10 @@ function setView(value,reset=true){
   if(reset)center(true)
 }
 function enter(){
-  body.classList.remove('opening'); $('label').textContent='湖心亭看雪'
+  if(isIntro()){
+    body.classList.remove('opening')
+    displayLeg(chapterAt(now()))
+  }
   manualHide=false; wake()
 }
 function center(instant=false){
@@ -150,7 +155,9 @@ function progress(t){
   const ci=chapterAt(t)
   if(ci!==lastScene){
     if(lastScene>=0&&sceneAt(chapters[ci][1])!==sceneAt(chapters[lastScene][1]))center(true)
-    lastScene=ci; $('chapter').textContent=chapters[ci][0]
+    lastScene=ci; displayLeg(ci)
+    for(const mark of $('marks').children)
+      mark.classList.toggle('passed',Number(mark.dataset.leg)<=ci)
   }
   const place=placement(t)
   if($('subtitles').dataset.place!==place)$('subtitles').dataset.place=place
@@ -175,6 +182,7 @@ function draw(stamp){
   tick=requestAnimationFrame(draw)
   const dt=stamp-prev, moving=Object.keys(to).some(k=>Math.abs(to[k]-cam[k])>.0002)
   const active=playing||moving||down||draggingTime
+  if(!dirty&&hasDialog()){prev=stamp;return}
   if(!dirty&&(dt<(active?1000/30-1:125)||(!active&&reduced)))return
   const t=now(), name=sceneAt(t)
   if(prev&&playing&&quality===0&&dt>63&&dt<200&&autoPixels>.63){
@@ -211,28 +219,67 @@ addEventListener('resize',()=>{dirty=true})
 for(const id of ['lake','room']){
   $(id).addEventListener('webglcontextlost',e=>{e.preventDefault();pause();notice('图形资源已释放，请刷新恢复三维画面。',10000)})
 }
+// The chapter dial and full map share the same six positions in an 800 × 560 drawing.
+function displayLeg(index){
+  const front=isIntro()
+  $('where').textContent=front?'崇祯五年十二月':'第'+numerals[index]+'章'
+  $('chapter').textContent=front?'杭州 · 西湖':chapters[index][0]
+  const [x,y]=stops[index]
+  $('book').style.setProperty('--mx',100*x/800+'%')
+  $('book').style.setProperty('--my',100*y/560+'%')
+  $('book').setAttribute('aria-label','西湖游踪 · '+$('chapter').textContent)
+}
 function readerJump(s){
   playingBeforeDialog=false; $('reader').close(); jump(s,true)
 }
+let selectedLeg=0
+const pins=[]
+function selectLeg(i){
+  selectedLeg=(i+chapters.length)%chapters.length
+  const [name,time]=chapters[selectedLeg]
+  pins.forEach((pin,n)=>pin.setAttribute('aria-pressed',String(n===selectedLeg)))
+  $('number').textContent='第'+numerals[selectedLeg]+'章'
+  $('sectionName').textContent=name
+  $('mapTime').textContent=clock(time)
+  $('readHere').setAttribute('aria-label','从「'+name+'」听起')
+  for(const b of $('verses').children)b.hidden=Number(b.dataset.leg)!==selectedLeg
+  $('verses').scrollTop=0
+  if(!reduced&&$('reader').open)$('verses').animate([{opacity:.2,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:270})
+}
 for(const [i,[name,time,first]] of chapters.entries()){
-  const btn=document.createElement('button')
-  btn.textContent=name;btn.className='section'
-  const label=document.createElement('small');label.textContent=clock(time);btn.append(label)
-  btn.onclick=()=>readerJump(time); $('verses').append(btn)
+  const [x,y]=stops[i]
+  const pin=document.createElement('button')
+  pin.className='stop'
+  pin.style.left=100*x/800+'%';pin.style.top=100*y/560+'%'
+  pin.innerHTML='<i></i><span>'+name+'</span>'
+  pin.setAttribute('aria-label','第'+numerals[i]+'章 '+name)
+  pin.onclick=()=>selectLeg(i)
+  $('map').append(pin);pins.push(pin)
   if(i>0){
-    const mark=document.createElement('i');mark.style.left=100*time/duration+'%';$('marks').append(mark)
+    const mark=document.createElement('i');mark.style.left=100*time/duration+'%'
+    mark.dataset.leg=i;$('marks').append(mark)
   }
   for(let j=first;j<(chapters[i+1]?.[2]??verses.length);j++){
-    const b=document.createElement('button');b.textContent=verses[j].zh;b.dataset.i=j
+    const b=document.createElement('button');b.textContent=verses[j].zh
+    b.dataset.i=j;b.dataset.leg=i
+    b.title=clock(verses[j].start)+' · 从这句听起'
     b.onclick=()=>readerJump(verses[j].start);$('verses').append(b)
   }
 }
+$('readHere').onclick=()=>readerJump(chapters[selectedLeg][1])
+$('prevSite').onclick=()=>selectLeg(selectedLeg-1)
+$('nextSite').onclick=()=>selectLeg(selectedLeg+1)
+$('reader').addEventListener('keydown',e=>{
+  if(!['ArrowLeft','ArrowRight'].includes(e.key))return
+  e.preventDefault()
+  selectLeg(selectedLeg+(e.key==='ArrowRight'?1:-1))
+  pins[selectedLeg].focus({preventScroll:true})
+})
 function openPanel(id){
-  playingBeforeDialog=playing; pause(); $(id).showModal()
-  if(id==='reader'){
-    const current=$('verses').querySelector('.active')||$('verses').querySelectorAll('.section')[chapterAt(now())]
-    current?.scrollIntoView({block:'center'})
-  }
+  playingBeforeDialog=playing; pause()
+  if(id==='reader')selectLeg(chapterAt(now()))
+  $(id).showModal()
+  if(id==='reader')pins[selectedLeg].focus({preventScroll:true})
 }
 for(const d of dialogs){
   d.querySelector('[data-close]').onclick=()=>d.close()
@@ -243,12 +290,22 @@ for(const d of dialogs){
   }
   d.addEventListener('close',()=>{if(playingBeforeDialog)play();playingBeforeDialog=false})
 }
-$('book').onclick=$('chapter').onclick=()=>openPanel('reader')
+$('book').onclick=$('browse').onclick=()=>openPanel('reader')
 $('settings').onclick=()=>openPanel('prefs')
 $('home').onclick=()=>{
   playingBeforeDialog=false; $('prefs').close();pause();setTime(0);setView('film');ensure(0)
-  body.classList.add('opening'); $('label').textContent='陶庵梦忆';history.replaceState(null,'',location.pathname)
+  body.classList.add('opening'); displayLeg(0);choose(0);history.replaceState(null,'',location.pathname)
 }
+const entries=[...document.querySelectorAll('.entrances button')]
+let chosen=0
+function choose(i){
+  chosen=(i+entries.length)%entries.length
+  entries.forEach((b,n)=>b.classList.toggle('chosen',n===chosen))
+}
+entries.forEach((b,i)=>{
+  b.onpointerenter=()=>choose(i)
+  b.onfocus=()=>choose(i)
+})
 $('start').onclick=()=>{setView('film');jump(0,true)}
 $('meet').onclick=()=>{setView('guest');jump(51.75,true)}
 $('lens').onclick=()=>{
@@ -329,10 +386,22 @@ $('full').onclick=async()=>{
     else await document.documentElement.webkitRequestFullscreen()
   }catch{notice('浏览器暂不允许全屏，可以试试浏览器菜单。')}
 }
+function showTime(t){
+  const tip=$('tip'), rail=$('rail')
+  tip.textContent=chapters[chapterAt(t)][0]+'　'+clock(t)
+  tip.style.left=clamp(t/duration*rail.clientWidth,Math.min(62,rail.clientWidth/2),Math.max(rail.clientWidth/2,rail.clientWidth-62))+'px'
+  tip.hidden=false
+}
+$('time').onpointermove=e=>{
+  if(draggingTime)return
+  const r=$('rail').getBoundingClientRect()
+  showTime(duration*clamp((e.clientX-r.x)/r.width,0,1))
+}
+$('time').onpointerleave=()=>{if(!draggingTime)$('tip').hidden=true}
 function startScrub(){if(!draggingTime){afterSeek=playing; pause();enter();draggingTime=true}}
 $('time').onpointerdown=startScrub
-$('time').oninput=e=>{startScrub();setTime(+e.target.value);center(true);ensure(now());progress(now())}
-function endScrub(){if(draggingTime){draggingTime=false;if(afterSeek)play()}}
+$('time').oninput=e=>{startScrub();setTime(+e.target.value);center(true);ensure(now());progress(now());showTime(now())}
+function endScrub(){$('tip').hidden=true;if(draggingTime){draggingTime=false;if(afterSeek)play()}}
 $('time').onchange=$('time').onpointercancel=$('time').onpointerup=$('time').onblur=endScrub
 const fingers=new Map()
 let origin=[],pinch=0,oldTap=0,moved=false
@@ -375,9 +444,19 @@ stage.onpointercancel=stage.onpointerup=e=>{
 stage.onwheel=e=>{e.preventDefault();to.zoom=clamp(to.zoom*Math.exp(-clamp(e.deltaY,-200,200)*.0018),.6,3.4);wake()}
 addEventListener('keydown',e=>{
   if(hasDialog()||e.altKey||e.metaKey||e.ctrlKey)return
+  if(e.key==='Tab'&&body.classList.contains('quiet')){manualHide=false;wake()}
+  if(isIntro()&&['ArrowUp','ArrowDown'].includes(e.key)){
+    choose(chosen+(e.key==='ArrowUp'?-1:1))
+    entries[chosen].focus({preventScroll:true})
+    e.preventDefault();manualHide=false;wake();return
+  }
+  if(isIntro()&&e.key==='Enter'&&!e.target.closest?.('button')){
+    entries[chosen].click();e.preventDefault();return
+  }
   if(e.target===$('time')&&['ArrowLeft','ArrowRight'].includes(e.key))return
   switch(e.key.toLowerCase()){
-    case ' ':toggle();break
+    case ' ':if(isIntro())entries[chosen].click();else toggle();break
+    case 'g':openPanel('reader');break
     case 'arrowleft':jump(now()-5);break
     case 'arrowright':jump(now()+5);break
     case 'v':$('lens').click();break
@@ -388,6 +467,11 @@ addEventListener('keydown',e=>{
     default:return
   }
   e.preventDefault();wake()
+})
+document.addEventListener('focusin',e=>{
+  if(e.target.closest?.('.chrome')&&e.target.matches(':focus-visible')){
+    manualHide=false;wake()
+  }
 })
 for(const el of document.querySelectorAll('.chrome')) el.addEventListener('pointermove',wake)
 setView(view,false)

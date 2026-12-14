@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT/'site'
 OUT = ROOT/'dist'/'live'
 FILES = """index.html snow.css snow.js seal.svg cover.jpg
+atlas.svg masthead.svg swash.svg emblem.svg
 lake.js geometry.js voyage.js details.js welcome.js welcome.bin.gz seat.js interior.js interior-stage.bin.gz verses.json reading.m4a lake.m4a
 vendor/three.core.js vendor/three.module.js vendor/LICENSE.three.txt
 vendor/OFL.txt vendor/brush.woff2""".split()
