@@ -1,0 +1,327 @@
+// Audio time is the only story clock. A separate small clock drives snow at rest.
+const $ = id => document.getElementById(id)
+const body = document.body, media = $('audio'), stage = $('stage')
+const duration = 2009 / 24, clamp = (v,a,b) => Math.max(a,Math.min(v,b))
+const clock = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2,'0')
+const chapters = [
+  ['大雪三日',0,0], ['独往湖心亭',15,4], ['湖上影子',22.5,8],
+  ['围炉相逢',46.5,16], ['拉余同饮',57.4167,20], ['舟子喃喃',69,24]
+]
+const verses = await fetch('./verses.json').then(r=>{if(!r.ok) throw Error(r.status); return r.json()})
+const query = new URL(location.href).searchParams
+const startAt=clamp(Number(query.get('t'))||0,0,duration-.05)
+let caption=0, track=0, quality=0, target=startAt, lastIndex=-2, lastScene=-1
+let playing=false, draggingTime=false, afterSeek=false, version=0, autoHide, toastTimer
+let hiddenAt=null, resume=false, playingBeforeDialog=false, manualHide=false, down=false
+let ambient=0, tick=0, prev=0, dirty=true, activated=false, autoPixels=1
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+const param=(key,min,max,fallback=0)=>{
+  const value=Number(query.get(key))
+  return query.has(key)&&Number.isFinite(value)?clamp(value,min,max):fallback
+}
+const cam={yaw:param('yaw',-Math.PI,Math.PI),pitch:param('pitch',-.85,1.23),zoom:param('zoom',.6,3.4,1)}, to={...cam}
+const now = () => target!==null ? target : Math.min(media.currentTime,duration)
+const isIntro=()=>body.classList.contains('opening')
+const chapterAt=t=>chapters.findLastIndex(([,s])=>s<=t)
+const sceneAt=t=>t>=46.5&&t<69?'room':'lake'
+const dialogs=[$('prefs'),$('reader')]
+const hasDialog=()=>dialogs.some(d=>d.open)
+const scenes={}, tasks={}, failed=new Set()
+function icon(id,name,title){
+  $(id).querySelector('use').setAttribute('href','#i-'+name)
+  $(id).setAttribute('aria-label',title)
+}
+function notice(text,ms=2250){
+  clearTimeout(toastTimer)
+  $('notice').textContent=text; $('notice').hidden=false
+  toastTimer=setTimeout(()=>$('notice').hidden=true,ms)
+}
+function wake(){
+  clearTimeout(autoHide)
+  if(!manualHide)body.classList.remove('quiet')
+  if(playing&&!hasDialog()&&!isIntro()&&!draggingTime)
+    autoHide=setTimeout(()=>{if(!down&&!hasDialog()) body.classList.add('quiet')},2900)
+}
+function enter(){
+  body.classList.remove('opening'); $('label').textContent='湖心亭看雪'
+  manualHide=false; wake()
+}
+function center(instant=false){
+  Object.assign(to,{yaw:0,pitch:0,zoom:1})
+  if(instant||reduced) Object.assign(cam,to)
+  dirty=true
+}
+function pause(){
+  playing=false; version++; media.pause(); icon('play','play','播放')
+  manualHide=false; wake()
+}
+function setTime(t){
+  target=clamp(t,0,duration)
+  if(media.readyState>=1){media.currentTime=target;target=null}
+  dirty=true
+}
+media.addEventListener('loadedmetadata',()=>{if(target!==null)setTime(target)})
+function play(){
+  if(now()>=duration-.03||media.ended){center(true);setTime(0)}
+  enter(); playing=true; icon('play','pause','暂停')
+  const id=++version
+  // Call within the gesture even if a scene has to load (mobile playback policy).
+  media.play().then(()=>{if(id===version&&playing)ensure(now())}).catch(e=>{
+    if(id===version&&e.name!=='AbortError'){pause();notice('声音未能播放，请再点一次播放。')}
+  })
+  ensure(now()); wake()
+}
+function toggle(){if(playing)pause();else play()}
+function jump(t,run=playing){
+  pause(); enter(); center(true); setTime(t); ensure(t)
+  if(run)play()
+}
+function finish(){
+  pause(); icon('play','replay','再听一遍'); dirty=true
+}
+media.addEventListener('ended',finish)
+media.addEventListener('error',()=>{pause(); notice('声音加载失败，请检查连接后重试。',6000)})
+function load(name){
+  if(!tasks[name]){
+    tasks[name]=(async()=>{
+      const m=name==='room'?await import('./interior.js'):await import('./lake.js')
+      const canvas=$(name)
+      resize(canvas)
+      scenes[name]=await m.createScene(canvas)
+      dirty=true
+    })().catch(e=>failure(name,e))
+  }
+  return tasks[name]
+}
+function failure(name,e){
+  console.error('Cannot render '+name,e)
+  failed.add(name); $(name).hidden=true
+  notice('此设备未能载入三维场景，仍可听读全文。请用支持 WebGL 2 的浏览器重试。',9000)
+}
+let pending=null
+function ensure(t){
+  const name=sceneAt(t)
+  if(scenes[name]||failed.has(name)){
+    pending=null; $('waiting').hidden=true; return
+  }
+  if(playing)media.pause()
+  if(pending===name)return
+  pending=name; $('waiting').hidden=false
+  load(name).then(()=>{
+    if(pending!==name)return
+    pending=null; $('waiting').hidden=true; dirty=true
+    if(playing&&!document.hidden)play()
+  })
+}
+function resize(canvas){
+  const dpr=Math.min(devicePixelRatio||1,1.5)
+  const limit=quality===1?900:quality===2?1920:1600*autoPixels
+  const scale=Math.min(dpr,limit/Math.max(innerWidth,innerHeight))
+  const w=Math.max(2,Math.round(innerWidth*scale)),h=Math.max(2,Math.round(innerHeight*scale))
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+}
+function progress(t){
+  const ci=chapterAt(t)
+  if(ci!==lastScene){
+    if(lastScene>=0&&sceneAt(chapters[ci][1])!==sceneAt(chapters[lastScene][1]))center(true)
+    lastScene=ci; $('chapter').textContent=chapters[ci][0]
+  }
+  const j=verses.findIndex(v=>v.start<=t&&t<v.end)
+  if(lastIndex!==j){
+    lastIndex=j
+    $('subtitles').hidden=j<0||caption===2
+    $('zh').textContent=verses[j]?.zh||''
+    $('en').textContent=caption===1?verses[j]?.en||'':''
+    for(const b of $('verses').querySelectorAll('[data-i]')) b.classList.toggle('active',Number(b.dataset.i)===j)
+  }
+  if(!draggingTime)$('time').value=t
+  $('rail').style.setProperty('--played',100*t/duration+'%')
+  $('now').textContent=clock(t>=duration-.01?84:t)
+  $('time').setAttribute('aria-valuetext',clock(t))
+}
+let slow=0
+function draw(stamp){
+  if(document.hidden)return
+  tick=requestAnimationFrame(draw)
+  const dt=stamp-prev, moving=Object.keys(to).some(k=>Math.abs(to[k]-cam[k])>.0002)
+  const active=playing||moving||down||draggingTime
+  if(!dirty&&(dt<(active?1000/30-1:125)||(!active&&reduced)))return
+  const t=now(), name=sceneAt(t)
+  if(prev&&playing&&quality===0&&dt>63&&dt<200&&autoPixels>.63){
+    if(++slow>=20){autoPixels*=.84;slow=0}
+  }else slow=Math.max(0,slow-.25)
+  if(!reduced&&prev)ambient+=Math.min(dt,180)/1000
+  prev=stamp;dirty=false
+  if(playing||pending||!tasks[name])ensure(t)
+  if(playing&&t>=2&&t<69&&!tasks.room&&!failed.has('lake'))load('room')
+  if(playing&&t>46.5&&!tasks.lake)load('lake')
+  progress(t)
+  for(const k of Object.keys(to))cam[k]=!moving||reduced?to[k]:cam[k]+(to[k]-cam[k])*(1-Math.exp(-dt/55))
+  if(failed.has(name)){ $('lake').hidden=$('room').hidden=true;return }
+  if(!scenes[name])return
+  const canvas=$(name);resize(canvas)
+  try{
+    scenes[name].render(t,{...cam,ambient:reduced?t:ambient})
+    if(canvas.hidden||!activated){
+      canvas.hidden=false; $(name==='lake'?'room':'lake').hidden=true
+      activated=true
+    }
+  }catch(e){failure(name,e)}
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){
+    resume=playing;pause();cancelAnimationFrame(tick);hiddenAt=performance.now()
+  }else{
+    prev=0;dirty=true;cancelAnimationFrame(tick);tick=requestAnimationFrame(draw)
+    if(resume&&hiddenAt!==null)play()
+    hiddenAt=null;resume=false
+  }
+})
+addEventListener('resize',()=>{dirty=true})
+for(const id of ['lake','room']){
+  $(id).addEventListener('webglcontextlost',e=>{e.preventDefault();pause();notice('图形资源已释放，请刷新恢复三维画面。',10000)})
+}
+function readerJump(s){
+  playingBeforeDialog=false; $('reader').close(); jump(s,true)
+}
+for(const [i,[name,time,first]] of chapters.entries()){
+  const btn=document.createElement('button')
+  btn.textContent=name;btn.className='section'
+  const label=document.createElement('small');label.textContent=clock(time);btn.append(label)
+  btn.onclick=()=>readerJump(time); $('verses').append(btn)
+  if(i>0){
+    const mark=document.createElement('i');mark.style.left=100*time/duration+'%';$('marks').append(mark)
+  }
+  for(let j=first;j<(chapters[i+1]?.[2]??verses.length);j++){
+    const b=document.createElement('button');b.textContent=verses[j].zh;b.dataset.i=j
+    b.onclick=()=>readerJump(verses[j].start);$('verses').append(b)
+  }
+}
+function openPanel(id){
+  playingBeforeDialog=playing; pause(); $(id).showModal()
+  if(id==='reader'){
+    const current=$('verses').querySelector('.active')||$('verses').querySelectorAll('.section')[chapterAt(now())]
+    current?.scrollIntoView({block:'center'})
+  }
+}
+for(const d of dialogs){
+  d.querySelector('[data-close]').onclick=()=>d.close()
+  d.onclick=e=>{
+    if(e.target!==d)return
+    const r=d.getBoundingClientRect()
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()
+  }
+  d.addEventListener('close',()=>{if(playingBeforeDialog)play();playingBeforeDialog=false})
+}
+$('book').onclick=$('chapter').onclick=()=>openPanel('reader')
+$('settings').onclick=()=>openPanel('prefs')
+$('home').onclick=()=>{
+  playingBeforeDialog=false; $('prefs').close();pause();setTime(0);center(true)
+  body.classList.add('opening'); $('label').textContent='陶庵梦忆';history.replaceState(null,'',location.pathname)
+}
+$('start').onclick=()=>jump(0,true)
+$('play').onclick=toggle
+$('center').onclick=()=>center()
+function mute(){
+  media.muted=!media.muted; const label=media.muted?'打开声音':'静音'
+  icon('sound',media.muted?'mute':'volume',label);$('sound').title=label+' M';wake()
+}
+$('sound').onclick=mute
+function select(id,i){Array.from($(id).children).filter(e=>e.tagName==='BUTTON').forEach((b,j)=>b.setAttribute('aria-pressed',i===j))}
+function subtitle(i){
+  caption=i; lastIndex=-2; dirty=true; select('subs',i)
+  $('captions').textContent=['中','双','字̸'][i]
+  $('captions').title=['原文字幕','中英双语','字幕关闭'][i]+' · C'
+}
+function switchTrack(i){
+  if(i===track)return
+  const t=now(); track=i;select('track',i);target=t
+  media.src=i?'./lake.m4a':'./reading.m4a'; media.load()
+}
+for(const [group,fn] of Object.entries({subs:subtitle,track:switchTrack,detail:i=>{
+  quality=i;autoPixels=1;select('detail',i);dirty=true
+}})){
+  select(group,0); $(group).querySelectorAll('button').forEach((b,i)=>b.onclick=()=>fn(i))
+}
+$('captions').onclick=()=>{subtitle((caption+1)%3);notice(['原文字幕','中英双语','字幕关闭'][caption]);wake()}
+$('copy').onclick=async()=>{
+  const url=new URL(location.href);url.search='';url.hash='';url.searchParams.set('t',now().toFixed(2))
+  const angle=Math.atan2(Math.sin(cam.yaw),Math.cos(cam.yaw))
+  for(const [name,v] of Object.entries({...cam,yaw:angle})){
+    if(Math.abs(v-(name==='zoom'?1:0))>.0005)url.searchParams.set(name,v.toFixed(3))
+  }
+  const stamp=clock(now())
+  try{await navigator.clipboard.writeText(url.href);notice('已复制 '+stamp+' 的时间和视角')}
+  catch{window.prompt('复制此刻的链接',url.href)}
+}
+if(!document.fullscreenEnabled&&!document.documentElement.webkitRequestFullscreen)$('full').hidden=true
+$('full').onclick=async()=>{
+  if(document.fullscreenElement||document.webkitFullscreenElement){
+    if(document.exitFullscreen)await document.exitFullscreen();else document.webkitExitFullscreen()
+  }else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen()
+  else document.documentElement.webkitRequestFullscreen()
+}
+function startScrub(){if(!draggingTime){afterSeek=playing; pause();enter();draggingTime=true}}
+$('time').onpointerdown=startScrub
+$('time').oninput=e=>{startScrub();setTime(+e.target.value);center(true);ensure(now());progress(now())}
+function endScrub(){if(draggingTime){draggingTime=false;if(afterSeek)play()}}
+$('time').onchange=$('time').onpointercancel=$('time').onpointerup=$('time').onblur=endScrub
+const fingers=new Map()
+let origin=[],pinch=0,oldTap=0,moved=false
+const spacing=()=>{const [a,b]=[...fingers.values()];return Math.hypot(a.x-b.x,a.y-b.y)}
+stage.onpointerdown=e=>{
+  stage.setPointerCapture(e.pointerId);down=true;moved=false;origin=[e.clientX,e.clientY]
+  fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(fingers.size===2){pinch=spacing();moved=true}
+  clearTimeout(autoHide)
+}
+stage.onpointermove=e=>{
+  const pos=fingers.get(e.pointerId)
+  if(!pos){if(e.pointerType==='mouse')wake();return}
+  const dx=e.clientX-pos.x,dy=e.clientY-pos.y
+  pos.x=e.clientX;pos.y=e.clientY
+  if(fingers.size>1){
+    const dist=spacing();to.zoom=clamp(to.zoom*dist/Math.max(1,pinch),.6,3.4);pinch=dist
+  }else{
+    if(Math.hypot(pos.x-origin[0],pos.y-origin[1])>5)moved=true
+    if(moved){
+      to.yaw-=dx*4.6/Math.max(innerWidth,560)/Math.sqrt(to.zoom)
+      if(sceneAt(now())==='room')to.yaw=clamp(to.yaw,-.89,.89)
+      const inside=sceneAt(now())==='room'
+      to.pitch=clamp(to.pitch+dy*2.05/innerHeight/Math.sqrt(to.zoom),inside?-.65:-.85,inside?.90:1.23)
+    }
+  }
+  if(moved)body.classList.add('quiet')
+}
+stage.onpointercancel=stage.onpointerup=e=>{
+  fingers.delete(e.pointerId); if(fingers.size)return
+  down=false
+  if(!moved&&e.type==='pointerup'){
+    const stamp=performance.now()
+    if(stamp-oldTap<300){center();manualHide=false;wake();oldTap=0;return}
+    oldTap=stamp
+    manualHide=!isIntro()&&!body.classList.contains('quiet')
+    body.classList.toggle('quiet',manualHide)
+  }
+  if(!manualHide)wake()
+}
+stage.onwheel=e=>{e.preventDefault();to.zoom=clamp(to.zoom*Math.exp(-clamp(e.deltaY,-200,200)*.0018),.6,3.4);wake()}
+addEventListener('keydown',e=>{
+  if(hasDialog()||e.altKey||e.metaKey||e.ctrlKey)return
+  if(e.target===$('time')&&['ArrowLeft','ArrowRight'].includes(e.key))return
+  switch(e.key.toLowerCase()){
+    case ' ':toggle();break
+    case 'arrowleft':jump(now()-5);break
+    case 'arrowright':jump(now()+5);break
+    case 'm':mute();break
+    case 'c':$('captions').click();break
+    case 'h':manualHide=!body.classList.contains('quiet');body.classList.toggle('quiet',manualHide);break
+    case 'escape':manualHide=false;center();break
+    default:return
+  }
+  e.preventDefault();wake()
+})
+for(const el of document.querySelectorAll('.chrome')) el.addEventListener('pointermove',wake)
+setTime(startAt)
+if(query.has('t'))enter()
+ensure(now())
+tick=requestAnimationFrame(draw)

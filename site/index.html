@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>湖心亭看雪 · 张岱</title>
+<meta name="description" content="听张岱《湖心亭看雪》全文。拖动环看雪湖、孤舟和围炉夜饮，循原文回到任一刻。">
+<meta name="theme-color" content="#12252e">
+<meta property="og:title" content="湖心亭看雪 · 张岱">
+<meta property="og:description" content="湖中焉得更有此人！随朗读泛舟西湖，走进一场三维雪夜。">
+<meta property="og:image" content="https://deusyu.github.io/huxinting-snow/cover.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="./seal.svg">
+<link rel="preload" href="./vendor/brush.woff2" as="font" crossorigin type="font/woff2">
+<link rel="stylesheet" href="./snow.css">
+<link rel="modulepreload" href="./lake.js">
+<script type="module" src="./snow.js"></script>
+</head>
+<body class="opening">
+<svg hidden xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3 21 12 6 21Z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 4v16m10-16v16" stroke-width="4" stroke-linecap="butt"/></symbol>
+<symbol id="i-reset" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></symbol>
+<symbol id="i-replay" viewBox="0 0 24 24"><path d="M4 10a8.6 8.6 0 1 1 2 8M4 4.5V10h5.5"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 4V19Q8 18 12 21Q16 18 22 19V4Q16 3 12 6V21"/></symbol>
+<symbol id="i-volume" viewBox="0 0 24 24"><path d="M3 9H7L12 4V20L7 15H3ZM16 8Q20 12 16 16M19 5Q26 12 19 19"/></symbol>
+<symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9H7L12 4V20L7 15H3ZM16 9l6 6m0-6-6 6"/></symbol>
+<symbol id="i-controls" viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></symbol>
+<symbol id="i-full" viewBox="0 0 24 24"><path d="M3 9V4h6m6 0h6v5m0 6v5h-6m-6 0H3v-5"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M9 15l6-6M14 6l2-2a3.5 3.5 0 1 1 5 5l-5 5q-2.5 2.5-5 0M10 18l-2 2a3.5 3.5 0 1 1-5-5l5-5q2.5-2.5 5 0"/></symbol>
+</svg>
+<main id="stage" aria-label="西湖雪夜，拖动环看，滚轮或双指缩放，双击回正">
+  <canvas id="lake" aria-hidden="true"></canvas><canvas id="room" hidden aria-hidden="true"></canvas>
+</main>
+<header class="chrome">
+  <div class="brand"><svg viewBox="0 0 64 34" aria-hidden="true"><path d="M1 22Q8 21 15 16T29 14Q44 19 52 13L63 21M16 16 32 3 44 14M7 26H58M19 30H44M27 33H36"/></svg><span id="label">陶庵梦忆</span></div>
+  <nav>
+    <button id="book" aria-haspopup="dialog"><svg><use href="#i-book"/></svg>篇目</button>
+    <button id="sound" aria-label="静音" title="静音 M"><svg><use href="#i-volume"/></svg></button>
+    <button id="settings" aria-label="播放设置" title="播放设置" aria-haspopup="dialog"><svg><use href="#i-controls"/></svg></button>
+  </nav>
+</header>
+<section id="front">
+  <div class="inscription"><h1>湖心亭看雪</h1><div class="byline"><span>明 · 张岱</span><img alt="" src="./seal.svg" width="30" height="30"></div></div>
+</section>
+<div id="enter">
+  <button id="start"><span><svg><use href="#i-play"/></svg></span><b>从头朗读</b></button>
+  <p id="hint">拖动环看　·　双击回正</p>
+</div>
+<section id="subtitles" aria-live="off" hidden><div id="zh"></div><div id="en" lang="en"></div></section>
+<footer class="chrome">
+  <div id="rail"><div id="line"></div><div id="marks"></div>
+    <input type="range" id="time" aria-label="朗读进度" min="0" max="83.708333" step="0.01" value="0">
+  </div>
+  <div class="transport">
+    <button id="play" title="播放或暂停 · 空格" aria-label="播放"><svg><use href="#i-play"/></svg></button>
+    <span class="timer"><time id="now">0:00</time> <i>/</i> 1:24</span>
+    <button id="chapter" title="篇目"></button>
+    <span class="spacer"></span>
+    <button id="center" aria-label="视角回正" title="视角回正"><svg><use href="#i-reset"/></svg></button>
+    <button id="copy" title="复制此刻的链接" aria-label="分享此刻"><svg><use href="#i-link"/></svg></button>
+    <button id="captions" title="切换字幕 C" aria-label="切换字幕">中</button>
+    <button id="full" aria-label="全屏" title="全屏"><svg><use href="#i-full"/></svg></button>
+  </div>
+</footer>
+<div id="notice" role="status" hidden></div>
+<div id="waiting" hidden>正入雪境…</div>
+<dialog id="reader" aria-labelledby="rhead">
+  <div class="bar"><h2 id="rhead">湖心亭看雪</h2><button aria-label="关闭" data-close><svg><use href="#i-close"/></svg></button></div>
+  <div id="verses"></div>
+  <div class="endnote"><span>张岱《陶庵梦忆》</span><a href="https://github.com/deusyu/huxinting-snow" target="_blank" rel="noopener">GitHub ↗</a></div>
+</dialog>
+<dialog id="prefs" aria-labelledby="phead">
+  <div class="bar"><h2 id="phead">听雪</h2><button aria-label="关闭" data-close><svg><use href="#i-close"/></svg></button></div>
+  <fieldset id="track"><legend>声音</legend><button>原文朗读</button><button>只听配乐</button></fieldset>
+  <fieldset id="subs"><legend>字幕</legend><button>原文</button><button>双语</button><button>关闭</button></fieldset>
+  <fieldset id="detail"><legend>画质</legend><button>自动</button><button>流畅</button><button>清晰</button></fieldset>
+  <p>拖动环看，滚轮或双指缩放，双击回正。点篇目可从任意一句听起。</p>
+  <p class="keys">空格 暂停　← → 跳五秒<br>C 字幕　M 静音　H 隐藏控件</p>
+  <div class="endnote"><button id="home">回到卷首</button><a href="https://github.com/deusyu/huxinting-snow" target="_blank" rel="noopener">制作与源码 ↗</a></div>
+</dialog>
+<audio id="audio" src="./reading.m4a" preload="metadata"></audio>
+<noscript>请在支持 JavaScript 和 WebGL 2 的浏览器打开。<a href="./reading.m4a">收听全文</a></noscript>
+</body></html>

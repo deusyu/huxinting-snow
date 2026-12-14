@@ -1,0 +1,12 @@
+* text=auto
+*.sh text eol=lf
+*.hpp text eol=lf
+*.mm text eol=lf
+*.metal text eol=lf
+*.mp4 binary
+*.m4a binary
+*.jpg binary
+*.gz binary
+
+site/vendor/** linguist-vendored -whitespace
+*.woff2 binary
