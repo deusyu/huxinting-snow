@@ -140,6 +140,13 @@ void sleeve(V from,V elbow,V wrist,Material cloth,float size=1){
  // Soft linen inner sleeve with a rolled edge.
  Axis lining={wrist-out*(1.23f*size),b.r,b.u,b.f};
  lathe(lining.scaled(size),{{-6.4,5.1,5.8},{-4,4.82,5.34},{-3.6,4.92,5.77},{-2.1,4.56,5.25},{-.81,4.2,4.99},{.08,4.32,4.78},{.31,4.15,4.56},{.04,3.95,4.4},{-1,3.9,4.1},{-1.8,2.5,2.7}},flax.dim(.88),52,4,.29);
+ // A gathered inner facing closes the recess around the wrist. Its
+ // inner edge lies beneath the skin even as the forearm rolls.
+ if(size<.8f){
+  lathe(lining.scaled(size),{{-.44,4.04,4.49},{-.69,3.49,3.81},{-.41,3.29,3.38},
+    {-.75,2.91,3.08},{-.81,2.45,2.51},{-1.07,1.64,1.52},{-1.27,.46,.38}},
+    flax.dim(.789f),48,4,.134f);
+ }
  knitWrist(wrist,out,size);
  anchorSurface(start,b);
 }
@@ -348,12 +355,32 @@ void towel(V wrist,float check){
  patch(46,36,cotton,pad);
  for(float k:{.015f,.958f})patch(46,5,cotton.dim(.69),[&](float u,float v){return pad(u,k+.026f*v,.073f);});
  for(float u:{.0f,.969f})patch(4,36,cotton.dim(.78f),[&](float q,float v){return pad(u+.031f*q,v,.061f);});
- // Small palm against the outer fold. All four fingers track the bend.
- ball(world.at(wrist+V{-2.93f,2.2f,-.39f},0,.11f,-.33f),{3.15f,1.28f,2.43f},hand);
+ // The thumb braces the far fold of linen, with a soft transition
+ // from the wrist to the raised knuckles on the near side.
+ Material skin{0xd69873,SKIN};
+ auto palm=world.at(wrist+V{-2.93f,2.12f,-.423f},0,.11f,-.29f);
+ ball(palm,{3.186f,1.32f,2.451f},skin,28);
+ ball(world.at(wrist+V{-.853f,.913f,.039f},.11f,.019f,-.684f),{2.234f,1.45f,1.578f},skin,26);
+ auto thumb=[&](float t){
+  return wrist+bez({-.531f,.702f,-.88f},{-1.633f,.885f,-2.12f},{-3.18f,.751f,-3.69f},{-4.687f,-.619f,-2.98f},t);
+ };
+ digit(thumb,[](float t){return V{-.172f,.68f-.53f*t,-1};},.766f,skin);
  for(int i=0;i<4;i++){
-  float x=-5.81f+1.29f*i;
-  auto p=[&](float t){return wrist+bez({x+1.2f,2.71f-i*.14f,1.13f},{x+.12f,3.22f,3.91f},{x-.21f,1.24f,3.59f},{x-.24f,-.69f+abs(i-1.4f)*.58f,2.48f},t);};
-  digit(p,[&](float t){return V{0,1-t,t};},.719f-i*.031f,hand);
+  const float starts[]={-5.687f,-4.366f,-3.131f,-1.942f};
+  const float ends[]={-.311f,-.694f,-.481f,.049f};
+  const float tilt[]={-.328f,-.171f,-.021f,.138f};
+  float x=starts[i],length=ends[i],splay=tilt[i];
+  float curl=check*(.67f+.071f*i)+.244f*pulse(51.174f+.057f*i,.162f);
+  auto p=[&](float t){
+   float k=splay*(1.29f+t);
+   V point=bez({x+.913f,2.72f-i*.129f,1.03f},
+     {x+.17f,3.57f-.14f*i,3.83f+.12f*i},
+     {x-.17f+k*.34f,1.14f+.303f*length,3.96f-.096f*i},
+     {x-.166f+k*.513f,length+.242f*curl,2.762f-.348f*curl},t);
+   point.z+=.099f*gauss((t-.478f)/.136f);
+   return wrist+point;
+  };
+  digit(p,[&](float t){return V{splay*.51f,.724f-t*.84f,t*1.389f};},.728f-i*.033f,skin);
  }
 }
 }
@@ -363,9 +390,9 @@ void robe(Axis b,Material cloth,int id){
  lowerCoat(b,cloth);
  patch(80,52,cloth,[&](float u,float v){return b(jacket(TAU*u,29+36*v));},true);
  wash(80,52,[](float u,float v){return 1.f-.42f*sm(.52f,.95f,v)-.19f*sm(.18,.0,v);});
- Material neck={id==2?0xda9774:id?0xae7357:0xc48868,SKIN};
- lathe(b,{{55,10,9,.3},{58,8.21,7.79,.81},{61,6.38,6.22,1.36},{65,5.52,5.26,1.58},{69,5.34,5.35,1.91},{74,5.71,5.59,2.24f}},neck.dim(.86f),46,6,.1f);
- wash(46,30,[](float u,float v){return 1-.44f*sm(.48f,.92f,v);});
+ Material neck={id==2?0xdd9d7b:id?0xbb8068:0xcd9879,SKIN};
+ lathe(b,{{55,10,9,.3},{58,8.21,7.79,.81},{61,6.38,6.22,1.36},{65,5.52,5.26,1.58},{69,5.34,5.35,1.91},{74,5.71,5.59,2.24f}},neck.dim(.922f),46,6,.1f);
+ wash(46,30,[](float u,float v){return 1-.301f*sm(.433f,.942f,v);});
  // Layered stand collar conceals the shoulder to neck join.
  lathe(b,{{57,12.94,11.61,.61},{60,10.76,9.54,.93},{63.41,8.72,8.39,1.14},{65,7.3,7.41,.89},{65.54,6.42,6.33,1.13},{65.33,5.96,5.73,1.31},{63.71,5.28,5.19,1.33}},cloth.dim(.74),66,4,.19);
  collar(b,cloth,-1,id);collar(b,cloth,1,id);

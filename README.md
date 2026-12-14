@@ -46,7 +46,7 @@ python3 tools/site.py
 python3 -m http.server 8173 --bind 127.0.0.1 --directory dist/live
 ```
 
-如果要带到没有网络的地方，在仓库根目录运行 `python3 tools/offline.py`，把生成的 `build/offline/湖心亭看雪.html` 复制到电脑上，用浏览器打开。文件约 30 MiB，已包含模型、声音和字体。离线版的链环按钮只复制时间和视角名称。
+如果要带到没有网络的地方，在仓库根目录运行 `python3 tools/offline.py`，把生成的 `build/offline/湖心亭看雪.html` 复制到电脑上，用浏览器打开。文件约 32 MiB，已包含模型、声音和字体。离线版的链环按钮只复制时间和视角名称。
 
 网页全部资源约 22 MiB。室外用 Three.js 即时生成，亭内的几何与表演数据在朗读开始后预取。网页没有视频依赖。音频和字体都随站点提供。浏览器切到后台时暂停播放和绘制。
 

@@ -71,7 +71,8 @@ uniform vec2 focus;
 uniform vec4 tray;
 uniform mat3 orientation;
 uniform vec3 origin;
-uniform int portrait;
+uniform int portrait,sitter;
+uniform vec4 expression; // cheek lift, smile, jaw opening, brow lift
 in vec3 P,N,C,shade,rest;
 flat in int M;
 out vec4 color;
@@ -169,6 +170,74 @@ float damask(vec2 st){
   return (.83*seam+.54*(1.-smoothstep(.02,.049+px,petal)))*
     (1.-smoothstep(.035,.161,px));
 }
+// Sitter space is in cm. Move folds with the expression, while keeping
+// the fine pigment pattern anchored in the surface's rest coordinates.
+void complexion(vec3 at, inout vec3 n, inout vec3 albedo, inout float shine, inout float rough){
+  bool mature=sitter==2, boy=sitter==3;
+  float x=abs(at.x), y=at.y;
+  float lift=expression.x, smile=expression.y, talk=expression.z;
+  float front=smoothstep(2.2,6.9,at.z);
+  float cheek=bell((x-4.)*.62)*bell((y+2.44-lift*.6)*.688);
+  float nose=bell(x*.711)*bell((y+2.78)*1.03);
+  float orbit=bell((x-3.1)*.538)*bell((y-.06)*.704);
+  float glabella=bell((x-.24)*.721)*bell((y-1.4)*.448);
+  float temple=bell((x-6.)*.83)*bell((y-.51)*.62);
+  vec2 st=rest.xy+rest.z*vec2(.213,-.31);
+  float variation=fb(st*.874+float(sitter)*13.);
+  float tint=fb(st*2.036);
+  float detail=1.-smoothstep(.058,.19,max(fwidth(st.x),fwidth(st.y)));
+  float dots=noise(st*6.72)-.5;
+  float pores=(dots*.71+noise(st*12.1)*.29-.145)*detail;
+  float age=mature?1.:boy?.23:.58;
+  float weight=(.72+cheek+.57*nose)*age;
+  // Modulate the thin oil layer separately from diffuse pigmentation.
+  vec2 slope=vec2(dots,noise(st*7.17+3.)-.5)*(.088*weight+.026)*detail;
+  vec3 bump=orientation*vec3(slope,0.);
+  n=normalize(n+bump-n*dot(bump,n));
+  rough=clamp(.363+.18*pores-.061*nose-.048*cheek+.032*orbit,.229,.492);
+  shine=.008+.0074*nose+.0064*cheek+.002*glabella;
+  float pigment=.083*variation+.078*tint+.123*pores;
+  float freckle=smoothstep(.202,.436,tint+.677*pores)*cheek;
+  albedo*=1.+weight*(pigment-vec3(.14,.23,.23)*freckle);
+  albedo*=1.+(.526*variation+.27*tint)*vec3(.038,.141,.215);
+  // Translucent blush on the raised cheek. Bronze in the eye sockets
+  // and muted blue-green shadow beneath the jaw offset the amber light.
+  albedo*=mix(vec3(.951,1.054,1.227),vec3(1.037,.984,1.169),sat(.73*cheek+.66*nose));
+  albedo*=1.+front*(cheek*(.49+.51*lift)*vec3(.023,-.047,-.018)
+    +orbit*vec3(-.045,-.129,-.134)-temple*.143);
+  if(portrait==1){
+    float crest=bell(x*1.84)*bell((y+1.93)*.53);
+    float tip=bell((at.x+.11)*2.29)*bell((y+2.63)*3.73);
+    shine+=.008*crest+.008*tip;
+    albedo*=1.+front*(.12*tip+.073*crest+.078*bell((x-3.49)*.61)*bell((y+1.9)*1.66));
+    // Fine creases radiate from the outer corner when the cheek lifts.
+    float u=x-4.53, l=y-.103-.153*lift;
+    float fan=smoothstep(.016,.47,u)*(1.-smoothstep(.61,1.77,u));
+    float crease=bell((l-.316*u+.048*sin(5.*u))*19.)
+      +.9*bell((l+.177*u-.049*sin(4.*u))*17.)
+      +.72*bell((l+.549*u-.09*u*u)*17.);
+    float crow=fan*crease*(.046+.18*lift)*age;
+    float brow=y-2.97-.316*expression.w+.118*cos(1.51*at.x+.47*expression.w);
+    float forehead=bell(x*.273)*(bell(brow*13.)+.69*bell((brow-.614-.044*cos(2.5*x))*12.));
+    float folds=(.025+.12*expression.w)*forehead*age;
+    float bag=y+.856-.272*lift-.132*(x-3.391)*(x-3.391);
+    folds+=bell((x-3.55)*.821)*bell(bag*13.)*(.066+.116*lift)*age;
+    float muzzle=bell((y+5.17-.43*smile)*.607)*bell((x-1.296)*.817);
+    float beard=smoothstep(5.64,9.11,-y-.22*talk);
+    float chin=bell((y+6.85+.42*talk-.135*smile)*2.2)*bell(x*.69);
+    albedo*=1.-front*(crow+folds+.118*chin);
+    // Match the underside of the turning head to the hollow above the collar.
+    float under=(1.-smoothstep(-7.9,-2.3,y))*(1.-smoothstep(-2.,5.4,at.z));
+    albedo*=mix(vec3(1.),vec3(.69,.566,.49),under);
+    if(!boy)albedo*=1.-front*(muzzle+.86*beard)*(mature?1.:.39)*vec3(.257,.193,.119);
+  }else if(portrait==3){
+    float ridge=noise(st*vec2(19.,1.5))-.5;
+    float lip=bell(x*.612);
+    albedo*=vec3(1.013,.954,1.019)*(1.+ridge*.111*detail);
+    shine=.011+.017*lip;
+    rough=.312+.11*ridge;
+  }
+}
 vec3 illuminate(float flicker){
   vec3 eyeRay=normalize(eye-P),n=normalize(N+vec3(.000001));
   vec3 surface=normalize(cross(dFdx(P),dFdy(P))+vec3(.0000001));
@@ -218,26 +287,12 @@ vec3 illuminate(float flicker){
       }
     }
   }else if(M==1){
-    // Blush follows the lift of the malar plane. Small detail is locked
-    // to the rest mesh, so pores stay in place as the head turns.
-    float flush=portrait>0 ? bell((abs(local.x)-4.15)*.52)*bell((local.y+2.07)*.81) : 0.;
-    pigment*=mix(vec3(.90,1.038,1.24),vec3(1.009,.962,1.16),flush);
-    pigment*=1.+.021*fb(uv*1.6)+.029*grain;
-    shine=portrait==3?.013:.0059;
-    if(portrait==1){
-      float crest=bell(local.x*1.79)*bell((local.y+1.99)*.53);
-      float tip=bell((local.x+.11)*2.05)*bell((local.y+2.90)*4.3);
-      pigment*=1.+.089*tip;
-      // Vellus texture and uneven colour are strongest on cheeks and
-      // the wings of the nose. Fall off before they reach a lash line.
-      float pore=bell((local.y+2.4)*.46)*smoothstep(1.,3.7,abs(local.x));
-      float fine=noise(uv*8.3)-.5;
-      rough+=.061*pore*fine;
-      pigment*=1.+pore*(fine*.064+vec3(.014,.044,.057)*fb(uv*2.3));
-      shine+=.0037*crest;
-      pigment*=1.+.072*crest;
+    if(portrait>0)complexion(local,n,pigment,shine,rough);
+    else{
+      pigment*=vec3(.90,1.038,1.24)*(1.+.021*fb(uv*1.6)+.029*grain);
+      rough=.356+.048*grain;
+      shine=.0059;
     }
-    rough=.356+.048*grain;
   }else if(M==2){
     vec2 plane=abs(n.y)>.6?P.xz:abs(n.x)>.6?P.zy:P.xy;
     if(abs(n.y)<.6)plane=plane.yx;
@@ -270,11 +325,23 @@ vec3 illuminate(float flicker){
     diffuse+=vec3(.044,.085,.172)*sat(.63+.35*n.y-.61*direct);
     if(portrait==1)diffuse+=vec3(.43,.097,.035)*smoothstep(6.5,8.7,abs(local.x))*sat(.32-direct);
     if(portrait==0)diffuse=diffuse*.78+vec3(.155,.09,.071);
+    else{
+      diffuse*=vec3(.949,.951,.986);
+      // Low scattered warmth inside the terminator of the lantern shadow.
+      diffuse+=vec3(.065,.016,.004)*bell((direct+.034)*4.6)*(.4+.6*shade.x);
+    }
   }
   vec3 glint=k*paper*shade.x*sat(direct)*spec(eyeRay,L,n,rough);
   glint+=b*coals*sat(heat)*spec(eyeRay,A,n,rough*1.25);
   glint+=1.52*moon*shade.y*sat(rim)*spec(eyeRay,B,n,rough);
   vec3 c=pigment*diffuse+glint*shine*(.55+.95*r);
+  if(portrait>0){
+    // Skylight behind the sitter glances off the temple and shoulder.
+    vec3 side=normalize(vec3(sign(P.x),.52,-.29));
+    float edge=pow(r,.94)*sat(dot(n,side)+.23);
+    if(M==1)c+=edge*vec3(.115,.173,.209)*(.38+.62*shade.y);
+    if(M==4)c+=edge*vec3(.052,.081,.096)*(.84+.57*fibre);
+  }
   if(fabric||M==1){
     float fuzz=pow(r,fur?1.29:M==4?1.72:2.68)*max(.04,.47+.51*grain+.61*fibre);
     vec3 candle=normalize(vec3(sign(P.x)*43.,111.,-111.)-P);
@@ -310,21 +377,36 @@ vec3 illuminate(float flicker){
   c*=.58+.42*sqrt(sat(shade.z));
   if(M==8){
     float d=C.r/.57,u=2.*C.g-1.,v=C.b;
-    float penumbra=.84-.52*smoothstep(.38,1.,v);
-    float limbus=smoothstep(.425,.52,d)*(1.-smoothstep(.787,.97,d));
-    float irisLight=(.37+.73*(1.-v))*(.89+.19*noise(vec2(u*81.,d*4.)));
-    vec3 iris=vec3(.006,.006,.008)+vec3(.117,.049,.016)*limbus*irisLight;
-    float tear=smoothstep(.52,1.,-u);
-    vec3 white=mix(vec3(.557,.478,.441),vec3(.29,.087,.053),tear)*(1.-.53*u*u);
-    c=mix(iris,white,smoothstep(.966,1.057,d))*penumbra*(.39+.258*diffuse);
-    // The warm, round catchlight is geometric. Cool reflection from
-    // the snow and the wet line vanish as the eyelids come together.
-    float band=bell((v-.676)*10.)*(1.-smoothstep(.61,1.14,d));
-    c+=vec3(.012,.022,.034)*band+vec3(.079,.062,.043)*bell((v-.082)*17.)*(1.-u*u)+.001*glint;
+    float penumbra=.84-.631*smoothstep(.216,.981,v);
+    float ring=smoothstep(.412,.539,d)*(1.-smoothstep(.774,.973,d));
+    float rays=.69+.59*noise(vec2(u*71.,d*3.7));
+    float irisLight=(.21+1.23*(1.-v)*(1.-v))*rays;
+    vec3 iris=vec3(.0049,.006,.0084)+vec3(.196,.079,.027)*ring*irisLight;
+    // The sclera tapers into a narrow pink inner corner and a moist rim.
+    float tear=smoothstep(.556,.926,-u);
+    vec3 white=mix(vec3(.491,.448,.434),vec3(.296,.095,.062),tear)*(1.-.76*u*u);
+    c=mix(iris,white,smoothstep(.921,1.096,d))*penumbra*(.369+.283*diffuse);
+    float band=bell((v-.641)*11.)*(1.-smoothstep(.61,1.14,d));
+    float meniscus=bell((v-.076)*19.)*(1.-u*u);
+    c+=vec3(.021,.035,.053)*band+vec3(.089,.073,.067)*meniscus+.0017*glint;
+    c+=vec3(.051,.024,.014)*bell((d-.731)*7.)*bell((v-.25)*6.);
   }
   if(M==0&&portrait==3){
-    // The lip occludes both sides of the smile, even when the teeth show.
-    c*=.97-.38*smoothstep(.78,2.58,abs(local.x));
+    float u=2.*C.g-1.,v=C.b;
+    float side=1.-.743*u*u;
+    if(C.r>.5){
+      // Rounded incisors with recessed joins and a shadow from the upper lip.
+      float phase=6.2831853*(2.82*u+.27*u*u*u);
+      float seam=pow(.5+.5*cos(phase),19.);
+      float enamel=(.964-.497*bell(v*3.36)-.139*seam-.036*cos(phase)
+        +.087*bell((v-.692)*5.)-.082*bell((v-.991)*19.))*side;
+      c=vec3(.91,.823,.766)*enamel*(.092+.312*diffuse);
+      c*=1.-.27*smoothstep(.63,.993,abs(u));
+    }else{
+      float tongue=bell(u*1.59)*bell((v-.216)*4.18)*smoothstep(.145,.583,expression.z);
+      c=(vec3(.061,.015,.009)+vec3(.174,.041,.02)*tongue)*(.32+.327*diffuse)*side;
+      c+=vec3(.058,.021,.011)*smoothstep(.675,.983,abs(u));
+    }
   }
   if(M==9){
     float paperGrain=fb(rest.xy*vec2(1.93,5.04)+rest.z*.83);
@@ -566,7 +648,7 @@ function renderer(gl, data) {
   const u32 = () => read(Uint32Array)[0]
   const real = () => read(Float32Array)[0]
   const floats = n => read(Float32Array,n).slice()
-  if(u32()!==0x33495848)throw Error('亭内演出版本不匹配')
+  if(u32()!==0x34495848)throw Error('亭内演出版本不匹配')
   const frames=u32(), count=u32()
   cursor+=4
   const camera=floats(7*frames)
@@ -595,7 +677,7 @@ function renderer(gl, data) {
   const u={}
   for(const name of ['spout','eye','forward','up','right','time','viewport','focal',
     'sky','corrective','iris','modes','sourceIndex','pointCount','orientation','origin',
-    'eyes','weight[0]','vapor','focus','tray','portrait','pourTime'])u[name]=gl.getUniformLocation(program,name)
+    'eyes','weight[0]','vapor','focus','tray','portrait','sitter','expression','pourTime'])u[name]=gl.getUniformLocation(program,name)
   gl.uniform1i(u.corrective,0)
   gl.uniform1i(u.iris,1)
   const textures=[], buffers=[], groups=[]
@@ -649,6 +731,7 @@ function renderer(gl, data) {
     attribute(2,3,9,gl.UNSIGNED_BYTE,true)
     attribute(3,1,12,gl.UNSIGNED_BYTE,false)
     attribute(4,3,13,gl.UNSIGNED_BYTE,true)
+    const sitter=u32(), muscles=sitter ? floats(keys*4) : null
     let offset=0,first=0
     const parts=[]
     for(let j=0;j<sections;j++){
@@ -665,9 +748,9 @@ function renderer(gl, data) {
     const eyes=parts.findIndex(p=>p.pupils!==empty)
     if(eyes>0){
       for(let j=0;j<4;j++)parts[eyes-1+j].portrait=j+1
-      if(groups.length===4)parts[eyes].portrait=5
+      if(!sitter)throw Error("人物表情数据缺失")
     }
-    groups.push({start,end,times,steam,parts,vao,head:parts[eyes]})
+    groups.push({start,end,times,steam,sitter,muscles,parts,vao,head:parts[eyes]})
   }
   if(cursor!==data.byteLength)throw Error('亭内演出数据长度异常')
   data=null
@@ -762,6 +845,11 @@ function renderer(gl, data) {
     gl.bindVertexArray(g.vao)
     const [a,b,q]=interval(g.times,t)
     gl.uniform3f(u.eyes,a,b,q)
+    gl.uniform1i(u.sitter,g.sitter)
+    if(g.muscles){
+      const frame = i => g.muscles[a*4+i]*(1-q)+g.muscles[b*4+i]*q
+      gl.uniform4f(u.expression,frame(0),frame(1),frame(2),frame(3))
+    }
     for(const p of g.parts){
       if(!p.length)continue
       const {axes,rank,poses,pupils,curves}=p

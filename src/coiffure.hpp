@@ -1,57 +1,63 @@
+ // Hair roots are translucent in the lantern glow. Fade the first
+ // centimetre into the adjacent skin, then shift to the hair pigment.
  void beard(){
   if(!elder)return;
-  int count=near?276:79;
-  for(float side:{-1.f,1.f}){
-   // Stagger roots from philtrum to mouth corners. Avoid a horizontal edge.
+  auto filament=[&](V b,V c,V d,V f,float width,V pigment,int n,V normal,float wash){
+   U start=vert.size();
+   wisp(b,c,d,f,width,pigment,n,normal);
+   for(int j=0;j<=n;j++){
+    float v=float(j)/n;
+    float root=wash*sq(1-sm(.0f,.53f,v));
+    for(int k=0;k<2;k++){
+     auto& col=vert[start+j*2+k].color;
+     col=mix(col,tone,root);
+    }
+   }
+  };
+  // Let the two halves part softly along the philtrum and brush
+  // past the corners of the mouth. Follow the smile on both sides.
+  for(float m:{-1.f,1.f}){
+   int count=near?232:68;
    for(int i=0;i<count;i++){
-    float t=randomf(),q=randomf(),x=.127f+2.24f*t+.104f*jitter();
-    float h=lipCurve(side*x*.36f)+.969f+.658f*(1-q)-.521f*t+.079f*jitter();
-    float w=.888f+.512f*randomf(),l=.62f+.44f*randomf()+.393f;
-    float curve=sm(.41f,1.f,t);
-    float endX=x+w*1.13f-.072f;
-    float endY=h-(.406f+.162f*randomf()+.88f*curve)*l+.093f*jitter()+.30f*corner(side);
-    float root=-.032f+randomf()*.084f;
-    V b=pt(side*x,h,root);
-    V c=pt(side*(x+.04f+w*.06f),h-.39f,.32f+root);
-    V d=pt(side*(x+w*.71f),h-.45f-.19f*curve+glee*.08f,.53f-.16f*t+root);
-    V f=pt(side*endX,endY,.44f+.16f*randomf()+.14f*curve);
-    wisp(b,c,d,f,(near?.029f:.062f)*(.58f+randomf()*.41f)*(1-.26f*t),strandColour(.124f)+tone*(.071f+.103f*q),6);
+    float t=randomf(),r=randomf(),u=jitter();
+    float x=.098f+2.284f*t+.063f*u, arch=sin(PI*t);
+    float h=lipCurve(m*x*.369f)+1.026f+.511f*r-.484f*t+.17f*arch+.092f*jitter();
+    float run=.691f+.346f*randomf()+.396f*arch;
+    float fall=.586f+.304f*r+.83f*sm(.56f,1,t)-corner(m)*.149f+.081f*jitter();
+    V b=pt(m*x,h,-.034f);
+    V c=pt(m*(x+.128f),h-.357f,.258f+.05f*r);
+    V d=pt(m*(x+run*.81f),h-.371f-.14f*arch-.367f*sq(t),.486f+.073f*u);
+    V f=pt(m*(x+run),h-fall,.374f+.088f*randomf()+.114f*t);
+    filament(b,c,d,f,(near?.025f:.061f)*(.64f+.459f*randomf()),strandColour(.068f)+tone*.048f,7,{m*.14f,0,.98f},.51f);
    }
-   // Fine scattered stubble rises from jaw and temples, a little heavier on
-   // the older guest. Sparse silvers pick up the cold light from the lake.
-   if(near)for(int i=0;i<234;i++){
-    float n=randomf();
-    float x=1.842f+3.678f*n;
-    float y=-7.504f+.889f*n+.584f*jitter();
-    V b=pt(side*x,y,-.03f);
-    V c=pt(side*(x-.16f),y-.51f,.47f);
-    V d=pt(side*x*.85f,y-.7f,.46f);
-    V f=pt(side*(x*.76f+.14f*jitter()),y-1.42f+.23f*jitter(),.73f);
-    wisp(b,c,d,f,.019f+.012f*randomf(),strandColour(.089f)+tone*.067f,4,{side*.51f,0,.81f});
-   }
-   if(near)for(int i=0;i<177;i++){
-    float t=randomf(),u=randomf();
-    float x=2.33f+3.11f*t,y=-7.62f+1.48f*t+1.44f*u;
-    V b=pt(x*side,y);
-    V f=pt(side*(x+.09f*jitter()),y-.07f-.22f*randomf(),.119f);
-    wisp(b,mix(b,f,.26f),mix(b,f,.61f),f,.013f,strandColour()*.78f+tone*.24f,2,{side*.62f,0,.75});
+   // Sparse soft whiskers around the jaw, growing into the longer locks.
+   if(near)for(int i=0;i<237;i++){
+    float t=randomf(),u=randomf(),x=1.722f+3.581f*t;
+    float y=-7.681f+1.329f*t+.863f*jitter();
+    V b=pt(m*x,y,-.039f);
+    V c=pt(m*(x-.094f),y-.32f,.313f);
+    V d=pt(m*x*.847f,y-.953f,.668f+.167f*u);
+    V f=pt(m*(x*.708f+.129f*jitter()),y-1.584f-.521f*u,.819f+.161f*u);
+    filament(b,c,d,f,.016f+.008f*randomf(),strandColour(.119f)+tone*.083f,5,{m*.61f,0,.78f},.59f);
    }
   }
-  // A wedge of longer tapered hairs and small clumps. There is no solid
-  // goatee core that can catch a smooth, plastic highlight.
+  // Individual silver hairs sit in narrow groups. The root line softens
+  // beneath the lower lip and extends into the two sides of the jaw.
   int n=near?1570:355;
   for(int i=0;i<n;i++){
-   float u=jitter(),r=randomf(),v=randomf();
-   float x=u*4.28f,side=x>=0?1.f:-1.f;
-   float y=-7.11f-(1.862f*r+.541f*jitter())-.488f*sm(.02f,.39f,abs(u))+.16f*sq(u)+.61f*sm(.61f,.99f,abs(u));
-   float length=6.751f*(.72f+.439f*v)*(1-.54f*sq(u))*(.993f+.069f*sin(14*x));
-   float fall=sin(T*2.51f+1.2f)+.31f*sin(T*3.29f);
-   V b=pt(x,y,-.03f-.28f*gauss((r-.07f)/.22f));
-   V c=pt(x+.19f*jitter(),y-.42f,.41f+.38f*r);
-   float z=9.34f+.97f*v-.56f*r-1.14f*sq(u)+.34f*jitter()-.17f*talk;
-   V d=a({x*.87f+.25f*jitter()+.16f*sinf(17*x),jy(y)-length*.49f,z+1.14f});
-   V f=a({x*.468f+.341f*jitter()+.139f*side+.111f*fall+.216f*sin(8*x),jy(y)-length,z-.543f+.159f*fall+.203f*sin(5*x)});
-   wisp(b,c,d,f,(near?.029f:.062f)*(.64f+randomf()*.67f),strandColour(.067f)+tone*(.099f*(1-r)),near?8:4);
+   float u=jitter(),r=randomf(),v=randomf(),w=jitter();
+   float x=u*4.409f,m=x>=0?1.f:-1.f;
+   float wave=sinf(7.41f*x+.34f*cosf(x*4.26f));
+   float y=-7.231f-(1.728f*r+.42f*w)-.49f*sm(.02f,.41f,abs(u))+.898f*sq(u)+.111f*wave;
+   float length=(6.56f+.812f*jitter()+.642f*v)*(1-.499f*sq(u))*(.997f+.071f*wave);
+   float motion=sinf(T*2.51f+1.2f)+.31f*sinf(T*3.29f);
+   float z=9.46f+.969f*v-.574f*r-1.212f*sq(u)+.177f*jitter()-.237f*talk;
+   V b=pt(x,y,-.094f);
+   V c=pt(x*.957f+.146f*wave,y-.719f,.419f+.344f*r);
+   V d=a({x*.814f+.14f*jitter()+.211f*wave,jy(y)-length*.52f,z+1.091f});
+   V f=a({x*.363f+.249f*jitter()+.26f*m+.106f*motion+.213f*wave,jy(y)-length,z-.415f+.153f*motion+.238f*sinf(5*x)});
+   float silver=.017f+.181f*gauss((abs(u)-.657f)/.093f)+.073f*sm(.7f,1.f,wave);
+   filament(b,c,d,f,(near?.027f:.062f)*(.692f+randomf()*.591f),strandColour(silver),near?8:4,{m*.195f,0,.966f},.567f*(1-.613f*r));
   }
  }
  void hair(){
@@ -59,9 +65,9 @@
    float c=cosf(q),s=sinf(q);
    float temple=sm(.34f,.68f,c);
    float edge=-4.42f+5.43f*sm(-1,.18,c)+4.11f*temple+1.31f*sm(.68,.87,c);
-   edge+=.41f*sinf(3*q+.3f)*s-.44f*gauss(s/.14f)*sm(0,1,c)+.067f*sinf(23*q)+.062f*sinf(31*q);
+   edge+=.41f*sinf(3*q+.3f)*s-.44f*gauss(s/.14f)*sm(0,1,c)+.044f*sinf(23*q)+.049f*sinf(31*q);
    if(!elder&&!kid)edge+=.289f*sin(q*4.3f+.95f)*temple-.323f*gauss((s+.245f)/.183f)*temple;
-   edge-=3.31f*gauss((c-.29f)/.107f);
+   edge-=(kid?1.92f:2.803f)*gauss((c-.29f)/.139f);
    float y=mix(edge,11.992f,v);
    Row b=slice(y);
    float pad=.259f+.31f*sm(.0,.4,v)+ext;
@@ -75,45 +81,73 @@
   for(int i=0;i<n;i++){
    float q=TAU*(randomf()-.5f);
    float ext=.142f*randomf();
-   float shift=.136f*sinf(q)+.059f*jitter()+.12f*cosf(q);
+   float shift=.159f*sinf(q)+.027f*jitter()+.209f*cosf(q)+.043f*sin(13*q);
    V b=point(q,-.029f*randomf(),-.174f);
    V c=point(q+shift,.16,.219f+ext);
    V d=point(q+shift*2,.49f,.88f+ext);
    V f=point(q+shift*1.7f,.72f,.43f+ext);
    wisp(b,c,d,f,.023f+.024f*randomf(),strandColour(),6,{sinf(q),.18f,cosf(q)});
   }
-  // Loose strands overlap the hairline at a slant and break the perfect
-  // arc of a bound topknot. Curves follow the temple in head coordinates.
-  if(!elder){
-   for(float m:{-1.f,1.f}){
-    for(int j=0;j<(kid?1:3);j++){
-     int count=kid?13:j==0?(m<0?49:17):j==1?11:4;
-     float w=(kid?.16f:.19f)*(1.03f-.145f*j);
-     for(int i=0;i<count;i++){
-      float u=jitter(),v=jitter(),depth=randomf();
-      float x=(kid?3.63f:2.44f)+.84f*j+w*u+.59f*m;
-      float y=7.41f-.24f*j+.31f*v;
-      float bend=.109f*sin(T*2.2f+j*.8f+m)+.12f*sin(T*4.1f+j*.57f+m);
-      V b=pt(m*x,y,.34f+.22f*depth);
-      V c=pt(m*(x+.35f+.166f*v),y-2.12f,.89f+.4f*depth);
-      float end=(kid?3.87f:2.655f)-1.024f*j+.432f*m+.247f*v;
-      float tx=(kid?5.01f:6.216f)+.174f*j+.124f*u+.076f*m;
-      V d=pt(m*(tx-.038f+.151f*v),end+2.04f,1.24f+depth*.538f);
-      V f=pt(m*(tx+.107f*u+.44f*bend),end+.101f*u,.339f+depth*.54f);
-      wisp(b,c,d,f,(.022f+.013f*depth)*(1-.034f*j),strandColour(),12,{.32f*m,.0f,.97f});
-     }
+  // A lock follows the actual curved forehead, so no part of a thin
+  // strand disappears behind the brow when the sitter raises his eyes.
+  auto lock=[&](float m,float x0,float y0,float x1,float y1,float curve,float lift,float width,V ink){
+   auto path=[&](float u){
+    float k=sinf(PI*u),h=mix(y0,y1,u);
+    float x=mix(x0,x1,sm(-.097f,1.089f,u))+curve*k+.054f*sin(2*PI*u);
+    float z=.146f+lift*(.52f+.48f*k)+.08f*sq(u);
+    return pt(m*x,h,z);
+   };
+   V p;
+   U start=vert.size();
+   V n=un(a.dir({m*.344f,.08f,.93f}));
+   int steps=near?11:5;
+   for(int j=0;j<=steps;j++){
+    float u=float(j)/steps;
+    p=path(u);
+    V tang=un(path(u+.006f)-path(u-.006f));
+    V side=un(cross(n,tang));
+    V face=un(cross(tang,side));
+    float r=width*(.98f+.16f*sinf(PI*u))*(1-.981f*sm(.44f,1.f,u));
+    for(float sign:{-1.f,1.f}){
+     V b=p+side*(sign*r);
+     vert.push_back({b,un(face+side*(.428f*sign)),ink*(.87f+.157f*u),{b.x,b.y,b.z,float(HAIR)}});
+    }
+    if(j){
+     ix.insert(ix.end(),{start,start+1,start+2,start+2,start+1,start+3});
+     start+=2;
     }
    }
-   if(kid)for(int j=0;j<13;j++){
-    float x=-4.13f+j*.683f;
-    for(int i=0;i<33;i++){
-     float u=jitter(),h=4.896f+.366f*sin(j*2.31f)+.35f*u,r=.21f*randomf();
-     V b=pt(x+.393f*u-.5f,7.22f,.096f+r);
-     V c=pt(x+.386f*u-.66f,6.35f,1.15f+r);
-     V d=pt(x+.273f*u,h+.37f,.429f+r);
-     V f=pt(x+.183f*u+.19f+.221f*cosf(2.13f*j),h,.069f+r);
-     wisp(b,c,d,f,.043f,strandColour(),7);
+  };
+  if(!elder&&!kid){
+   // Offset the part and sweep the heavier lock back into the left
+   // temple. The few outer wisps lag behind the main strand.
+   for(float m:{-1.f,1.f}){
+    int count=near?(m<0?87:48):23;
+    for(int i=0;i<count;i++){
+     float u=jitter(),r=randomf(),q=randomf(),k=r-.51f;
+     float x0=(m<0?1.399f:3.536f)+1.06f*r+.17f*u;
+     float x1=6.214f+.228f*k+.119f*u;
+     float y1=(m<0?2.61f:3.16f)+1.087f*k+.319f*jitter();
+     lock(m,x0,7.91f+.243f*u,x1,y1,.216f+.244f*k+.051f*u,.314f+.214f*q,near?.03f:.056f,strandColour(.023f));
     }
+    for(int i=0;i<(near?21:7);i++){
+     float w=jitter(),r=randomf();
+     float sway=(.102f*sinf(T*2.14f+m)+.056f*sinf(T*3.1f))*(1-.71f*r);
+     lock(m,3.272f+.376f*w,7.01f,6.506f+.178f*w+sway,1.124f+.813f*r+.342f*w,.361f+.048f*w,.363f+.44f*r,.022f,strandColour());
+    }
+   }
+  }
+  if(kid){
+   // A soft irregular fringe, longer at the temples. The ends of
+   // adjacent bundles overlap instead of forming triangular spikes.
+   int count=near?361:131;
+   for(int i=0;i<count;i++){
+    float r=randomf(),u=jitter(),x=4.76f*jitter();
+    float t=abs(x)/4.76f,roll=sinf(x*1.78f-.4f);
+    float y=5.087f+.344f*roll+.279f*u-.771f*sq(t)+.231f*sinf(4.768f*x);
+    float end=x+.051f*roll-.162f*u;
+    float root=x-.731f+.216f*roll;
+    lock(1,root,7.68f+.221f*u,end,y,-.291f+.137f*roll,.241f+.24f*r,near?.038f:.071f,strandColour());
    }
   }
   // Soft tapered locks at the temples.
@@ -124,7 +158,7 @@
     V b=point(q,.34f,.143f);
     V c=point(q+.023f*m,.17f,.23f);
     V d=point(q-.043f*m,.081f,.21f);
-    float y=-1.49f-1.97f*k+.43f*j;
+    float y=-1.338f-1.757f*k+.374f*j;
     V f=point(q-.058f*m,0,.07f)+a.dir({-.22f*m,y+.79f,.19f});
     wisp(b,c,d,f,near?.032f:.056f,strandColour(elder?.17f:.03f),7,{m*.77f,.02f,.45f});
    }
@@ -132,9 +166,9 @@
   if(near&&!elder){
    // Short baby hairs and broken edges in the hairline.
    for(int i=0;i<441;i++){
-    float q=jitter()*1.57f;
-    float k=sinf(q)*.047f;
-    V b=point(q,-.009f-.021f*randomf(),-.145f);
+    float q=jitter()*1.37f;
+    float k=sinf(q)*.037f+.029f*cosf(q);
+    V b=point(q,-.016f-.039f*randomf(),-.182f);
     V c=point(q+k*.31f,.006f,.113f);
     V d=point(q+k*.86f,.075f,.157f);
     V f=point(q+k,.18f,.031f);
@@ -163,9 +197,9 @@
      float X=m*(.69f+1.593f*i),phase=.91f*(i%2);
      auto brim=[&](float u){
       float x=X+1.592f*m*u,y=6.72f+.63f*sinf(PI*u);
-      return a({x,y,9.24f-.04f*phase-9.79f*(1-sqrtf(1-sq(x/8.52f)))});
+      return a({x,y,9.298f-.021f*phase-9.79f*(1-sqrtf(1-sq(x/8.52f)))});
      };
-     sweep(brim,[&](float u){return .049f+.024f*sin(PI*u);},{0xab7f43,GOLD},12,5);
+     sweep(brim,[&](float u){return .064f+.017f*sin(PI*u);},{0x99774f,GOLD},12,5);
     }
     arc(a({0,7.18f,9.23f}),a({.74f*m,7.44f,9.18f}),a({.67f*m,7.97f,9.11f}),a({0,8.58f,8.79f}),.093f,{0xb38a56,GOLD},.51);
    }
@@ -213,6 +247,13 @@
      ball(b.at({0,.18,4.59}),{.696,1.32,.278},blue,20);
      ball(b.at({0,.19,4.75}),{.503,.841,.21},jade,20);
      ball(b.at({0,1.92,4.127}),{.239,.385,.221},silver,12);
+     // Matching pin caps and chased silver leaves.
+     for(float m:{-1.f,1.f}){
+      arc(b({m*.681f,-.487f,4.52f}),b({m*1.31f,-.217f,4.656f}),b({m*1.83f,.168f,4.421f}),b({m*2.632f,.331f,3.916f}),.097f,silver,.429f);
+      ball(b.at({m*1.53f,-.058f,4.383f}),{.173f,.186f,.157f},jade,10);
+     }
+     ball(b.at({-7.11f,-.38f,0}),{.297f,.199f,.203f},silver,10);
+     ball(b.at({4.65f,.541f,0}),{.259f,.386f,.382f},silver,12);
      bar(b({-7.11f,-.38f,0}),b({5.27f,.57f,0}),.143f,{0x947348,GOLD});
      ball(b.at({5.27f,.57f,0}),{.79,.37,.45},{0x74917e,GLAZE},20);
     }

@@ -27,7 +27,7 @@ void joint(Axis a,float tol=.12f){
 
 heads = read("heads.hpp").replace('if(f<0||abs(r)>.5f+19*s||abs(u)>.282f+24*s)return;', '')
 heads = heads.replace('if(lift>.025f)', '').replace('if(r>.005f)', '').replace('if(gap>.046f)', '')
-heads = heads.replace('near?270:120','near?191:120').replace('near?204:88','near?148:88')
+heads = heads.replace('near?270:120','near?220:120').replace('near?204:88','near?181:88')
 heads = heads.replace('near?88:36','near?59:36').replace('near?26:12','near?20:12')
 hair = read("coiffure.hpp").replace('near?1570:355','near?1230:355')
 (work/'coiffure.hpp').write_text(hair)
@@ -91,7 +91,9 @@ mesh = mesh.replace('void simplify(){','void simplify(float tolerance){')
 mesh = mesh.replace('float stride=size[m];','float stride=size[m]; if(m==GLAZE)stride=.076; if(m==SILK)stride=.49;')
 mesh = mesh.replace('stride=.32f;', 'stride=.158f;')
 mesh = mesh.replace('stride=.24f;', 'stride=.087f;')
-mesh = mesh.replace('auto it=cells.emplace', 'if(m==EYE||m==GLOW||tolerance<.02||(m==HAIR && v.p.y<65 && v.p.y>39))code=0x8000000000000000ULL|id.size(); auto it=cells.emplace')
+# Distinct roots and the two edges of a tapered hair must survive welding.
+mesh = mesh.replace('uint64_t code=(m<<3)', 'if(tolerance<.04)stride=min(stride,.076f); uint64_t code=(m<<3)')
+mesh = mesh.replace('auto it=cells.emplace', 'if(m==EYE||m==GLOW||tolerance<.02||(m==HAIR && tolerance<.04)||(m==HAIR && v.p.y<65 && v.p.y>39))code=0x8000000000000000ULL|id.size(); auto it=cells.emplace')
 (work/'mesh.hpp').write_text(mesh)
 exe=work/'generate'
 subprocess.run([os.environ.get('CXX','c++'), '-I'+str(work), '-Isrc','-O3','-Wno-narrowing','-std=c++17','tools/interior.cpp','-o',str(exe)],check=True)

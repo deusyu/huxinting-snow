@@ -408,10 +408,10 @@ function face(g,R,h,collar,skin) {
  }
  const relief=(y,z)=>{
   const q=Math.abs(z)
-  const bone=9*bell((q-51)/23)*bell((y+29)/18)+5*bell((q-41)/24)*bell((y-4)/10)
+  const bone=10.3*bell((q-49)/23)*bell((y+29)/17)-2.2*bell((q-48)/13)*bell((y+51)/11)+5*bell((q-41)/24)*bell((y-4)/10)
   const temple=-6*bell((q-38)/20)*bell((y+9)/10)-2*bell((q-24)/15)*bell((y+19)/8)
-  const nose=(16*bell((y+23)/28)+15*bell((y+40)/11))*bell(q/(10+4*bell((y+42)/12)))
-  const tip=10*bell((q-14)/7)*bell((y+43)/7)-4*bell(q/15)*bell((y+53)/4)
+  const nose=(17*bell((y+21)/29)+17*bell((y+40)/10))*bell(q/(10+4*bell((y+42)/12)))
+  const tip=11*bell((q-14)/7)*bell((y+43)/7)-3.2*bell(q/15)*bell((y+52)/4)
   const lip=3*bell(q/25)*bell((y+65)/10)+3*bell(q/29)*bell((y+104)/11)
   return bone+temple+nose+tip+lip
  }
@@ -433,11 +433,22 @@ function face(g,R,h,collar,skin) {
   const cheek=bell((q-48)/23)*bell((y+34)/21)
   let tone=tint(skin,0xcc7351,.32*cheek+.24*bell(q/21)*bell((y+42)/18))
   tone=tint(tone,0x39201e,.52*bell((q-36)/23)*bell((y+7)/10)+.48*bell(q/19)*bell((y+54)/6))
+  // Soft shadow below the alae, a warm cheek and fine mottling break
+  // up the broad planes of the face without adding another material.
+  const age=h?.54:1
+  const alae=bell((q-13)/9)*bell((y+47)/5)
+  const crease=bell((q-31+(y+63)*.53)/3.4)*bell((y+62)/12)
+  const hollow=bell((q-47)/15)*bell((y+52)/13)
+  const eyeBag=bell((q-34)/21)*bell((y+18+.047*(q-37))/3)
+  const stubble=sat((-y-62+.38*q)/30)*sat((q+Math.abs(y+74)-8)/23)
+  tone=tint(tone,0x58392d,.18*age*eyeBag+.24*hollow+.25*crease+.36*alae+.44*stubble)
+  tone=tint(tone,0xda845d,.32*cheek+.22*bell(q/10)*bell((y+39)/12))
+  const rough=age*(.024*sin(21*y+.9*z)+.017*cos(9*x-2*z)+.016*sin(z*.31+y*.24))
   const arch=bell((q-36)/27)*bell((y-1)/6)
   const mask=sat(.37+.58*sat(f*1.36)-.42*sat((y-13)/63)-.43*sat((-y-60)/62))
-  return shade(tone,Math.max(.26,mask+.11*arch+.12*cheek+.17*bell(q/8)*bell((y+23)/25)-.052*z/w))
+  return shade(tone,Math.max(.26,mask+.10*arch+.106*cheek+.21*bell(q/7)*bell((y+23)/25)-.042*z/w+rough))
  }
- grid(h?94:124,h?66:89,(u,v)=>facePoint(u,v,false),(u,v)=>facePoint(u,v,true),.43)
+ grid(h?94:134,h?66:98,(u,v)=>facePoint(u,v,false),(u,v)=>facePoint(u,v,true),.397)
  grid(40,8,(u,v)=>pos(6+15*v+(66+10*v)*cos(tau*u),-221+171*v,(63+12*v)*sin(tau*u)),(u,v)=>shade(skin,.49+.27*sin(PI*v)),.39)
  // The tags above 2 are local to the ferryman. His pose driver resolves
  // them to ordinary pigments before the first frame.
@@ -485,8 +496,8 @@ function face(g,R,h,collar,skin) {
   }
   // The alae and nostril creases sit flush with the sculpted nasal bridge.
   grid(16,4,(u,v)=>side(5+12*u,-48.1+1.9*sin(PI*u)-2.7*v*sin(PI*u),1.21),0x613726,.41)
-  grid(14,1,(u,v)=>side(17+3*sin(PI*u),-49+12*u+v*.92,.54),shade(skin,.57),.35)
-  grid(19,2,(u,v)=>side(22+13*u+4*sin(PI*u),-49-28*u+1.4*v*sin(PI*u),.65),shade(skin,.78),.41)
+  grid(14,1,(u,v)=>side(17+3*sin(PI*u),-49+9*u+v*.8,.54),shade(skin,.72),.37)
+  grid(19,2,(u,v)=>side(22+13*u+4*sin(PI*u),-49-28*u+1.4*v*sin(PI*u),.65),shade(skin,.82),.41)
   // Ears, helix, lobe and tucked-back hair at the temple.
   orb(.029,cy-.018,s*.093,.016,.03,.009,shade(skin,.86),.37,16)
   orb(.029,cy-.016,s*.099,.009,.02,.005,shade(skin,.59),.31,12)
@@ -539,30 +550,33 @@ function face(g,R,h,collar,skin) {
  // strands follow their surface, rather than hanging as individual rods.
  function beard(u,v,off=0){
   const a=(u-.5)*2.95,q=Math.abs(a),t=cos(a)
-  const start=-84-7*bell((q-.48)/.29)+54*(q/1.48)**3+1.2*sin(26*a)+.86*sin(49*a)
-  const length=(h?114:73)*(1-(q/1.49)**1.66)+4*sin(7*a)+2*cos(25*a)
+  const start=-85-5*bell((q-.43)/.27)+51*(q/1.48)**3+1.5*sin(21*a)+1.09*cos(52*a)
+  const length=(h?98:62)*(1-(q/1.49)**2.52)+3*sin(8*a)+2*sin(29*a)+1.5*cos(67*a)
   const y=start-v*length
-  const tip=sat((-y-106)/48)
+  const tip=sat((-y-106)/52)
   const root=scalp(a,Math.max(-114,y),off+1+.86*cos(a*21+2*v)+4.4*sin(PI*v))
-  const w=1-.58*tip*tip
-  return [mix(root[0],.118+.024*t,tip)+.003*t*sin(v*3),cy+.001*y,root[2]*w]
+  const w=1-(h?.39:.31)*tip*tip
+  return [mix(root[0],.111+.028*t,tip)+.0029*t*sin(v*3),cy+.001*y,root[2]*w+.0021*tip*sin(6*a+v*4)]
  }
- grid(80,19,(u,v)=>beard(u,v,1.1),(u,v)=>shade(hair,.73+.13*sin(57*u+3*v)+.15*cos(99*u-2*v)+.62*bell(v*12)),.31)
+ grid(96,18,(u,v)=>beard(u,v,1.1),(u,v)=>{
+  const base=shade(hair,.82+.093*sin(57*u+3*v)+.1*cos(99*u-2*v))
+  return tint(base,shade(skin,.67),.68*bell(v*13))
+ },.31)
  for(let i=0;i<236;i++){
-  const t=.012+.976*R(),l=.58+.53*R(),phase=.058*(R()-.54)
-  const c=i%17===0?0x785b49:i%5===0?0x594031:i%2?0x392c26:0x271e21
-  grid(1,6,(u,v)=>beard(t+(u-.5)*.008*(1-v)+phase*v*v,v*l-.036,2.9+sin(v*3)),c,.29)
+  const t=.012+.976*R(),l=.57+.55*R(),phase=.087*(R()-.54)
+  const c=i%17===0?0x735b49:i%5===0?0x4f3f33:i%2?0x392c26:0x271e21
+  grid(1,6,(u,v)=>beard(t+(u-.5)*.0066*(1-v)+phase*v*v+.004*sin(7*v+i),v*l-.034,2.3+sin(v*3)),c,.29)
  }
  for(let s of [-1,1]){
   function whisker(u,v,d=0){
-   const z=s*(1+41*u-5*v*sin(PI*u))
-   const y=-58-18*u**1.47-v*(6.6+3.55*sin(PI*u))-.51*cos(u*13)
+   const z=s*(.39+42*u-4.7*v*sin(PI*u))
+   const y=-57.1-18*u**1.51-v*(6.3+3.1*sin(PI*u))-.58*cos(u*13)
    return at(y,z,d+1.88+1.36*sin(PI*v))
   }
-  grid(32,7,(u,v)=>whisker(u,v),hair,.28)
+  grid(32,7,(u,v)=>whisker(u,v),(u,v)=>tint(hair,shade(skin,.8),.46*bell(v*4)+.49*bell((u-1)*10)),.28)
   for(let i=0;i<52;i++){
    const t=R()*.72,v=R()*.88
-   grid(1,6,(a,b)=>whisker(t+b*(1-t)*.94,v+.13*b+.11*(1-b)*a,1.16),i%6?0x392923:0x79573b,.31)
+   grid(1,6,(a,b)=>whisker(t+b*(1-t)*.94,v+.13*b+.11*(1-b)*a,1.16),i%6?0x3c3027:0x6d503b,.31)
   }
  }
 }
@@ -718,15 +732,23 @@ export function crew(g,R,scholar){
  const collar=h?.465:.518,skin=h?0xc58860:0xae7052
  const cloak=(a,v,off=0)=>{
   const folds=.011*sin(18*a+v)+.015*sin(9*a-v*.61)
-  const r=.121+.132*sin(1.29*PI*v)+(.183+.044*h)*v+folds*(.4+v)+off
+  const r=.121+.132*sin(1.29*PI*v)+(.134+.029*h)*v+folds*(.4+v)+off
   const lap=Math.max(0,cos(a))**2
   return [cos(a)*r-.114*v*v+.14*h*lap*v*v,collar+.024-(h?.741:.629)*v+.029*sin(6*a)*v*v+.134*lap*v*v,sin(a)*r*1.05]
  }
  grid(96,22,(u,v)=>cloak(tau*u,v),(u,v)=>shade(c,.84+.086*sin(18*tau*u+v)+.19*sin(PI*v)))
  for(let i of [.939,.96])grid(96,1,(u,v)=>cloak(tau*u,i+.011*v,.003),h?0x6c4636:0x4c4340)
  for(let s of [-1,1]){
-  const facing=(u,v,d=0)=>cloak((.63-2.47*v+.229*(u-.5))*s,.48*v,.006+.004*sin(PI*u)+d)
-  grid(8,32,(u,v)=>facing(u,v),(u,v)=>shade(h?0x6d4433:0x42505a,.91+.19*sin(PI*u)))
+  // The inner lapel ends under the outer fold of the collar. Both
+  // bindings taper into the cloth before the armhole.
+  const length=s>0?.505:1
+  const facing=(u,v,d=0)=>{
+   const t=length*v,narrow=1-.48*t
+   const a=(.69-1.49*t+.25*narrow*(u-.5))*s
+   const turn=sat((v-.8)/.2)
+   return cloak(a,.348*t,.004+.003*sin(PI*u)+d+(s<0?.004:0)-turn*turn*.024)
+  }
+  grid(8,32,(u,v)=>facing(u,v),(u,v)=>shade(h?0x70503d:0x3e505a,.92+.19*sin(PI*u)))
   for(let r of [.061,.89])grid(1,32,(u,v)=>facing(r+.037*u,v,.002),h?0xb38857:0x9d825d)
   const fist=s>0?[.469,.218,.302]:[.545,.49,.061]
   const wrist=h?cradle(g,s,skin):grip(g,s,fist,skin)

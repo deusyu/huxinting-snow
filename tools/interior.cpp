@@ -133,7 +133,7 @@ void generate(float from,float until,float base,vector<float> times,Gen generate
  fprintf(stderr,"shot %.3f → %.3f (%zu keys)\n",from,until,times.size());
  auto run=[&](float t){
   vert.clear();ix.clear();parts.clear();
-  T=t;seed=13;
+  T=t;seed=13;Face::sitter=0;
   look({-16,72,287},{-2,47,-11},255,40,{-2,47,-11});
   joint(world);generateFrame();
   parts.push_back({U(vert.size()),U(ix.size()),world,0});
@@ -186,8 +186,13 @@ void generate(float from,float until,float base,vector<float> times,Gen generate
  number(from);number(until);scalar(times.size());scalar(pieces.size());
  bytes(times.data(),times.size()*4);
  save();
+ // HXI4: only groups containing a face carry expression samples.
+ const auto sitter=Face::sitter;
+ scalar(sitter);
  for(auto t:times){
   run(t);
+  assert(sitter==Face::sitter);
+  if(sitter)bytes(Face::muscles,sizeof Face::muscles);
   assert(bounds.size()==pieces.size()+1);
   for(U j=0;j<pieces.size();j++){
    auto &p=pieces[j];
@@ -208,7 +213,7 @@ vector<float> range(int a,int b,int step=1){
  return out;
 }
 int main(){
- scalar(0x33495848);scalar(540);scalar(9);scalar(0);
+ scalar(0x34495848);scalar(540);scalar(9);scalar(0);
  for(int f=1116;f<1656;f++){
   T=f/24.f; stage();
   vec(lens.eye);vec(target);number(spanWidth);
