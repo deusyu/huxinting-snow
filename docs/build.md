@@ -28,8 +28,24 @@ python3 tools/site.py
 
 建议在横屏和竖屏检查 49.4 秒的挑檐、53.26 秒的青衣客、54.88 秒的褐衣客、59 秒的壶嘴、60.8 秒的持杯手和 69 秒的灯。拖动后再回正，确认相机没有穿过人物。改室外场景直接编辑 [lake.js](../site/lake.js)，重新运行 `python3 tools/site.py` 即可。
 
-## 在 GitHub Pages 展映
+## 发布到雪湖主站
 
-选择 Pages 的 GitHub Actions 部署方式，在 Actions 里从 main 手动运行 **Publish West Lake**。[工作流](../.github/workflows/pages.yml)只上传 `dist/live`。普通提交不会自动更新展映页。构建会检查 27 组字幕、540 个亭内镜头样本、音频格式、资源依赖和发布目录，避免把电影片段或临时文件带进网页。
+[主站](https://snow.dyu.sh/)使用 Cloudflare Workers Static Assets，保留[独立的 GitHub Pages 入口](https://deusyu.github.io/huxinting-snow/)。两个站点从同一个 `dist/live` 目录发布。普通提交不会自动部署。
 
-迁移到自己的仓库时，记得改 [index.html](../site/index.html) 和 README 里的展示地址。页面素材都用相对路径加载。
+在具备相应权限并配置好 Wrangler 的环境中，从仓库根目录执行以下命令。第一次使用自己的域名时，请先修改 [wrangler.jsonc](../wrangler.jsonc) 中的项目名和域名，更新 [index.html](../site/index.html) 里的规范网址、分享封面以及 README 里的入口。不要把账号凭据写入仓库。
+
+```sh
+python3 tools/site.py
+npx wrangler@4.151.2 deploy --dry-run
+npx wrangler@4.151.2 deploy
+```
+
+构建会检查 27 组字幕、540 个亭内镜头样本、音频格式、资源依赖和发布目录。Cloudflare 负责自定义域名的 DNS 和 HTTPS 证书。站点没有服务端业务代码。
+
+[静态资源服务器可能忽略音频的分段请求](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/#range-requests)。播放器按需完整读取所选的 M4A，约 2.6 MB，生成本地 Blob 地址供浏览器定位。切换到另一条音轨时会保留时间，切回时复用已读取的文件。
+
+## 同步备用站点
+
+在 GitHub Actions 里从 main 手动运行 [Publish West Lake](../.github/workflows/pages.yml)，只上传 `dist/live`。保留 GitHub Pages 的默认地址，便于以前的分享链接继续使用。
+
+发布后应分别打开两个入口，试播[见余大喜](https://snow.dyu.sh/?t=52.25)，切到配乐，拖到归舟再切回朗读。用链环按钮分享视角，检查对方打开的链接是否仍停在所选时间和角度。

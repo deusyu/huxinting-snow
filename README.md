@@ -1,9 +1,9 @@
-<!-- 海外静态站 · GitHub Pages -->
+<!-- 海外静态站 · Cloudflare Workers Static Assets -->
 # 湖心亭看雪
 
-**[入湖听雪](https://deusyu.github.io/huxinting-snow/)**　·　[湖上一白](https://deusyu.github.io/huxinting-snow/?t=33.96)　·　[见余大喜](https://deusyu.github.io/huxinting-snow/?t=52.25)　·　[舟子喃喃](https://deusyu.github.io/huxinting-snow/?t=73.42)
+**[入湖听雪](https://snow.dyu.sh/)**　·　[湖上一白](https://snow.dyu.sh/?t=33.96)　·　[见余大喜](https://snow.dyu.sh/?t=52.25)　·　[舟子喃喃](https://snow.dyu.sh/?t=73.42)　·　[备用入口](https://deusyu.github.io/huxinting-snow/)
 
-[![暖窗、石桥与雪湖。点图进入三维场景](docs/west-lake.jpg)](https://deusyu.github.io/huxinting-snow/)
+[![暖窗、石桥与雪湖。点图进入三维场景](docs/west-lake.jpg)](https://snow.dyu.sh/)
 
 > 莫说相公痴，更有痴似相公者。
 
@@ -20,11 +20,11 @@
 
 ## 两个人是怎么笑起来的
 
-[![青衣客先看见来人](docs/guest.jpg)](https://deusyu.github.io/huxinting-snow/?t=53.26) | [![褐衣客应声回头](docs/smile.jpg)](https://deusyu.github.io/huxinting-snow/?t=54.88)
+[![青衣客先看见来人](docs/guest.jpg)](https://snow.dyu.sh/?t=53.26) | [![褐衣客应声回头](docs/smile.jpg)](https://snow.dyu.sh/?t=54.88)
 :---:|:---:
-[青衣客放低杯子](https://deusyu.github.io/huxinting-snow/?t=53.26) | [褐衣客接过那一眼](https://deusyu.github.io/huxinting-snow/?t=54.88)
+[青衣客放低杯子](https://snow.dyu.sh/?t=53.26) | [褐衣客接过那一眼](https://snow.dyu.sh/?t=54.88)
 
-青衣客举着杯子，先动眼睛，再抬头。等他回望同伴，褐衣客才转向亭口。想看这两次反应之间的停顿，可以从[举杯前](https://deusyu.github.io/huxinting-snow/?t=52.25)开始，关掉字幕看一遍。
+青衣客举着杯子，先动眼睛，再抬头。等他回望同伴，褐衣客才转向亭口。想看这两次反应之间的停顿，可以从[举杯前](https://snow.dyu.sh/?t=52.25)开始，关掉字幕看一遍。
 
 ## 在本机运行
 

@@ -57,13 +57,18 @@ function pause(){
 }
 function setTime(t){
   target=clamp(t,0,duration)
-  if(media.readyState>=1){media.currentTime=target;target=null}
+  if(attached===track&&media.readyState>=1){media.currentTime=target;target=null}
   dirty=true
 }
 media.addEventListener('loadedmetadata',()=>{if(target!==null)setTime(target)})
 function play(){
-  if(now()>=duration-.03||media.ended){center(true);setTime(0)}
+  if(now()>=duration-.03||(target===null&&media.ended)){center(true);setTime(0)}
   enter(); playing=true; icon('play','pause','暂停')
+  if(attached!==track){
+    ensure(now());wake()
+    if(!loading)attachTrack()
+    return
+  }
   const id=++version
   // Call within the gesture even if a scene has to load (mobile playback policy).
   media.play().then(()=>{if(id===version&&playing)ensure(now())}).catch(e=>{
@@ -80,7 +85,10 @@ function finish(){
   pause(); icon('play','replay','再听一遍'); dirty=true
 }
 media.addEventListener('ended',finish)
-media.addEventListener('error',()=>{pause(); notice('声音加载失败，请检查连接后重试。',6000)})
+media.addEventListener('error',()=>{
+  if(attached!==track)return
+  target=now();attached=-1;pause();notice('声音加载失败，请点击播放重试。',6000)
+})
 function load(name){
   if(!tasks[name]){
     tasks[name]=(async()=>{
@@ -233,10 +241,39 @@ function subtitle(i){
   $('captions').textContent=['中','双','字̸'][i]
   $('captions').title=['原文字幕','中英双语','字幕关闭'][i]+' · C'
 }
+// Static hosting may ignore byte ranges. Fetch only the selected 2.6 MB
+// mix, then let the browser perform seeks against its own blob URL.
+const mixes=['./reading.m4a','./lake.m4a']
+const tracks=[]
+let attached=-1,loading=false,request=0
+async function attachTrack(){
+  const i=track, id=++request
+  loading=true
+  const slow=setTimeout(()=>{if(id===request&&playing)notice('正在载入声音…',2500)},700)
+  try{
+    if(!tracks[i]){
+      tracks[i]=fetch(mixes[i]).then(async res=>{
+        if(!res.ok)throw Error('Audio HTTP '+res.status)
+        const bytes=await res.arrayBuffer()
+        if(bytes.byteLength<1000000)throw Error('Incomplete audio')
+        return URL.createObjectURL(new Blob([bytes],{type:'audio/mp4'}))
+      }).catch(e=>{tracks[i]=null;throw e})
+    }
+    const url=await tracks[i]
+    if(id!==request)return
+    media.src=url
+    attached=i;loading=false;media.load()
+    if(playing&&!document.hidden)play()
+  }catch(e){
+    if(id!==request)return
+    loading=false;pause()
+    notice('声音加载失败，请点击播放重试。',6000)
+  }finally{clearTimeout(slow)}
+}
 function switchTrack(i){
   if(i===track)return
-  const t=now(); track=i;select('track',i);target=t
-  media.src=i?'./lake.m4a':'./reading.m4a'; media.load()
+  target=now();media.pause();track=i;attached=-1
+  select('track',i);attachTrack()
 }
 for(const [group,fn] of Object.entries({subs:subtitle,track:switchTrack,detail:i=>{
   quality=i;autoPixels=1;select('detail',i);dirty=true
@@ -322,6 +359,7 @@ addEventListener('keydown',e=>{
 })
 for(const el of document.querySelectorAll('.chrome')) el.addEventListener('pointermove',wake)
 setTime(startAt)
+attachTrack()
 if(query.has('t'))enter()
 ensure(now())
 tick=requestAnimationFrame(draw)

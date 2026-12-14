@@ -1,0 +1,11 @@
+{
+  "name": "huxinting-snow",
+  "compatibility_date": "2026-09-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "snow.dyu.sh", "custom_domain": true }],
+  "assets": {
+    "directory": "./dist/live",
+    "not_found_handling": "none"
+  }
+}
