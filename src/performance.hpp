@@ -58,62 +58,77 @@ Performance playGuest(int id){
  V neck=body({0,68.26f+1.63f*id+.207f*breathe+.49f*catchAir-.48f*bow,1.67f});
  Axis head=world.at(neck,yaw,pitch,roll).at({0,6.29f,1.34f});
  Acting e;
- // The gaze arrives first. The brows linger as one corner starts to
- // turn, then the cheek catches up with the smile as the jaw releases.
+ // The quicker side of the smile starts the movement. Its partner
+ // catches up over two or three frames. As the face relaxes, cheek
+ // compression outlasts the pull on the lips and the open jaw.
  if(senior){
-  // He catches the younger man's glance, finds the newcomer and laughs
-  // on an exhale. The smaller second breath lands as the palm turns up.
-  e.smile=key({{53.64,.08},{53.91,.165},{54.17,.039},{54.33,.22},
-               {54.655,.962},{54.808,.84},{54.957,.921},{55.372,.58},
-               {56.12,.42},{57.23,.722},{58.72,.34},{59.33,.08}});
-  e.skew=-.08f-.63f*pulse(54.415,.187)-.23f*pulse(54.94,.16);
-  e.arch=-.06f-.61f*pulse(54.096,.21)+.24f*pulse(54.703,.174);
-  e.brow=.81f*hold(53.935,54.189,54.287,54.624)+.14f*welcome
-        +.23f*pulse(54.941,.13)+.22f*pulse(57.172,.31);
-  e.cheek=.15f*e.smile+.68f*hold(54.395,54.711,54.748,55.192)
-         +.19f*pulse(54.965,.094)+.26f*hold(55.07,55.37,55.66,56.62)+.35f*offer;
-  e.squint=.99f*pulse(54.739,.118)+.21f*pulse(54.973,.091);
-  e.open=.312f*pulse(54.246,.171)+.097f*welcome+.597f*pulse(54.66,.165)
-        +.336f*pulse(54.907,.092)+.095f*offer;
-  e.round=.253f*pulse(54.221,.189);
-  // Only the second guest briefly squeezes his eyes shut. Open them
-  // before the second breath so we see him return the invitation.
+  // First a glance at the man beside him, then a breath of surprise.
+  // The left corner rises first, just as the chest rocks back.
+  float lead=hold(54.193,54.565,54.691,55.315);
+  float follow=hold(54.307,54.663,54.769,55.452);
+  float release=hold(54.695,55.317,55.558,56.434);
+  e.smile=.066f+.089f*pulse(53.878,.155)-.042f*pulse(54.164,.123)
+       +.435f*lead+.45f*follow+.427f*release+.565f*offer;
+  e.skew=-.045f-1.14f*(lead-follow)-.16f*pulse(54.6,.209)
+        -.32f*pulse(54.968,.197)-.12f*offer;
+  e.arch=-.06f-.6f*pulse(54.096,.21)+.26f*pulse(54.703,.174);
+  e.brow=.797f*hold(53.935,54.189,54.287,54.67)+.109f*welcome
+        +.238f*pulse(54.972,.19)+.22f*pulse(57.172,.31);
+  float gather=hold(54.298,54.705,54.782,55.334);
+  e.cheek=.2f*e.smile+.694f*gather+.143f*release+.314f*offer;
+  e.squint=.896f*pulse(54.733,.158)+.085f*gather;
+  // One sustained laugh. On the return the jaw closes while the
+  // cheeks stay high. The second breath barely parts the lips.
+  e.open=.227f*pulse(54.206,.163)+.568f*hold(54.366,54.64,54.687,55.006)
+        +.195f*pulse(54.967,.161)+.038f*release+.089f*offer;
+  e.round=.207f*pulse(54.217,.173);
   e.blink=lids({48.86,53.438,55.647,57.39,63.03,64.41,66.52})
          +hold(54.596,54.734,54.761,54.909);
  }else{
-  // Pause with the cup raised. His lips part on the intake of breath,
-  // close briefly in recognition, then open into the shared smile.
-  e.smile=key({{52.35,.06},{52.698,.021},{52.958,.209},{53.114,.473},{53.34,.961},
-               {53.474,.921},{53.785,.56},{54.316,.691},{54.875,.43},
-               {55.223,.225},{55.536,.452},{55.852,.74},{56.324,.328},
-               {56.58,.597},{56.953,.893},{57.31,.621},{57.734,.827},
-               {58.685,.382},{59.4,.06}});
-  e.skew=.081f+.611f*pulse(53.068,.214)+.208f*pulse(53.64,.182)
-        -.29f*pulse(55.71,.286)+.38f*pulse(56.601,.252);
+  // He draws in a little air, tries to contain his smile and turns
+  // his eyes to his companion while the corners are still releasing.
+  float lead=hold(52.772,53.255,53.381,53.793);
+  float follow=hold(52.915,53.394,53.511,53.921);
+  float aside=hold(53.41,53.913,54.303,55.144);
+  float speech=key({{54.61,0},{55.128,.232},{55.482,.279},{55.81,.611},
+                    {56.286,.384},{56.603,.497},{56.936,.725},
+                    {57.357,.508},{57.781,.669},{59.35,0}});
+  e.smile=.048f-.03f*catchAir+.46f*lead+.405f*follow+.494f*aside+speech;
+  e.skew=.056f+1.346f*(lead-follow)+.119f*pulse(53.338,.119)
+        +.341f*pulse(53.61,.179)-.218f*pulse(55.74,.298)
+        +.272f*pulse(56.727,.238)+.117f*offer;
   e.arch=.08f+.68f*pulse(52.617,.242)-.22f*pulse(53.39,.193)
-        -.44f*pulse(55.754,.239)+.39f*pulse(56.221,.183);
-  e.brow=.916f*hold(52.371,52.695,52.819,53.219)+.231f*welcome
-        +.273f*pulse(53.661,.108)+.471f*pulse(55.229,.216)
-        +.683f*pulse(55.738,.177)+.445f*pulse(56.177,.157)+.363f*pulse(56.799,.181)
-        +.203f*hold(55.077,55.372,57.82,58.394)+.301f*pulse(57.615,.321);
-  e.cheek=.197f*e.smile+.669f*hold(53.054,53.418,53.482,53.807)
-         +.238f*hold(53.591,53.801,54.664,55.228)+.366f*pulse(55.895,.245)
-         +.501f*pulse(56.983,.274)+.315f*offer;
-  e.squint=.506f*pulse(53.433,.12)+.18f*pulse(55.94,.131)+.285f*pulse(56.964,.146);
-  e.open=.287f*pulse(52.753,.166)+.07f*welcome+.393f*pulse(53.37,.189)
-        +.137f*pulse(54.391,.192)+.193f*pulse(54.969,.106)+talk
-        +.127f*offer+.131f*pulse(57.641,.143);
-  // Round ahead of 湖 and 中, release fully on 焉. Keep eye contact
-  // through the question. His next blink coincides with the offered hand.
-  e.round=.208f*catchAir+.768f*hold(55.014,55.196,55.288,55.469)
-         +.596f*pulse(55.498,.109)+.541f*pulse(56.392,.126);
+        -.37f*pulse(55.754,.239)+.31f*pulse(56.221,.196);
+  // The brow follows the thought through the line, not every vowel.
+  e.brow=.895f*hold(52.371,52.695,52.819,53.243)+.188f*welcome
+        +.236f*pulse(53.65,.158)+.419f*pulse(55.231,.237)
+        +.591f*pulse(55.749,.237)+.317f*pulse(56.182,.211)
+        +.334f*pulse(56.799,.23)+.193f*hold(55.077,55.372,57.82,58.394)
+        +.269f*pulse(57.615,.321);
+  float gather=hold(52.988,53.445,53.514,53.872);
+  e.cheek=.207f*e.smile+.632f*gather+.191f*aside
+         +.333f*pulse(55.911,.317)+.419f*pulse(57.001,.311)+.311f*offer;
+  e.squint=.548f*pulse(53.455,.135)+.139f*pulse(55.953,.178)+.238f*pulse(56.994,.198);
+  // The jaw carries through consonants. Retain the original eight
+  // articulation beats and their contribution to the tilt of the head.
+  float carry=key({{55.066,0},{55.285,.232},{55.515,.31},{55.802,.52},
+                   {56.032,.239},{56.22,.413},{56.497,.166},{56.628,.115},
+                   {56.851,.393},{57.146,0}});
+  e.open=.241f*pulse(52.738,.161)+.403f*hold(53.047,53.337,53.415,53.728)
+        +.104f*pulse(54.377,.281)+.142f*pulse(54.982,.125)
+        +.668f*talk+.332f*carry+.115f*offer+.091f*pulse(57.641,.182);
+  // Rounding anticipates 湖, stays through 中, and relaxes into 焉.
+  e.round=.172f*catchAir+.677f*hold(55.012,55.213,55.349,55.666)
+         +.269f*pulse(55.534,.104)+.445f*pulse(56.406,.117);
   e.blink=lids({48.291,51.84,54.237,57.196,63.1,65.717,67.05});
  }
- // Let the smile return more quietly when they introduce themselves.
- e.smile+=settle*(senior?.35f:.40f)+.15f*nod;
+ // The farewell is quieter; an intake before the nod, then a soft close.
+ float exhale=pulse(senior?64.17:65.55,.239);
+ e.smile+=settle*(senior?.315f:.382f)+.115f*nod;
+ e.skew+=(senior?-.144f:.185f)*exhale;
  e.brow+=.16f*settle-.085f*nod;
- e.cheek+=.301f*settle+.16f*nod;
- e.open+=.096f*settle+.073f*nod;
+ e.cheek+=.258f*settle+.176f*nod;
+ e.open+=.046f*settle+.094f*exhale;
  // Each pair of pupils is driven in head space. During the shared glance,
  // they independently find the other guest, not their mirror in the lens.
  V visitor={-5+12*stepAt(54.64,55.913),112-5*stepAt(55.85,57.14),155-13*stepAt(54.4,56.91)};

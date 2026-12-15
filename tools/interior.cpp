@@ -56,14 +56,17 @@ struct Piece{
   size_t rows=keys.size(),cols=n*3;
   if(rows<2)return;
   float worst=0;
-  for(int iteration=0;iteration<32;iteration++){
+  // The lips clip eight individual crowns. During consonants that
+  // contact is too local for the 32 shapes used by larger movements.
+  const int limit=tol<.02f?64:32;
+  for(int iteration=0;iteration<=limit;iteration++){
    size_t best=0;
    worst=0;
    for(size_t k=0;k<delta.size();k++){
     float e=fabsf(delta[k]);
     if(e>worst){worst=e;best=k;}
    }
-   if(worst<=tol)break;
+   if(worst<=tol||iteration==limit)break;
    size_t x=best%cols,y=best/cols;
    auto &mode=deformations.emplace_back();
    mode.curve.resize(rows);
@@ -186,7 +189,7 @@ void generate(float from,float until,float base,vector<float> times,Gen generate
  number(from);number(until);scalar(times.size());scalar(pieces.size());
  bytes(times.data(),times.size()*4);
  save();
- // HXI4: only groups containing a face carry expression samples.
+ // HXI5: only groups containing a face carry expression samples.
  const auto sitter=Face::sitter;
  scalar(sitter);
  for(auto t:times){
@@ -213,7 +216,7 @@ vector<float> range(int a,int b,int step=1){
  return out;
 }
 int main(){
- scalar(0x34495848);scalar(540);scalar(9);scalar(0);
+ scalar(0x35495848);scalar(540);scalar(9);scalar(0);
  for(int f=1116;f<1656;f++){
   T=f/24.f; stage();
   vec(lens.eye);vec(target);number(spanWidth);

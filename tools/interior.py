@@ -26,12 +26,12 @@ void joint(Axis a,float tol=.12f){
 (work/'stage.hpp').write_text(src)
 
 heads = read("heads.hpp").replace('if(f<0||abs(r)>.5f+19*s||abs(u)>.282f+24*s)return;', '')
-heads = heads.replace('if(lift>.025f)', '').replace('if(r>.005f)', '').replace('if(gap>.046f)', '')
+heads = heads.replace('if(lift>.025f)', '').replace('if(r>.005f)', '')
 heads = heads.replace('near?270:120','near?220:120').replace('near?204:88','near?181:88')
 heads = heads.replace('near?88:36','near?59:36').replace('near?26:12','near?20:12')
 (work/'coiffure.hpp').write_text(read("coiffure.hpp"))
 heads = heads.replace('skull();ear(-1);ear(1);eyes(-1);eyes(1);mouth();beard();hair();',
- 'joint(a,.023);skull();ear(-1);ear(1);joint(a,.012);eyes(-1);eyes(1);joint(a,.012);mouth();joint(a,.036);beard();hair();')
+ 'joint(a,.023);skull();ear(-1);ear(1);joint(a,.012);eyes(-1);eyes(1);joint(a,.009);mouth();joint(a,.036);beard();hair();')
 (work/'heads.hpp').write_text(heads)
 
 act = read("acting.hpp")

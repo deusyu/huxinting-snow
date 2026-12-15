@@ -15,8 +15,8 @@ struct Face{
  bool kid,elder,near; float talk,glee,vertical,wide,cheek;
  // A unilateral corner pull carries a smaller amount of the malar fat
  // pad with it. Orbicularis is a separate channel, even during speech.
- float raised(float m)const{return cheek+.103f*m*e.skew;}
- float corner(float m)const{return glee+.16f*m*e.skew;}
+ float raised(float m)const{return cheek+.172f*m*e.skew;}
+ float corner(float m)const{return glee+.24f*m*e.skew;}
  float outerBrow(float m)const{return e.brow+.42f*m*e.arch;}
  float archLine(float u,float m)const{
   float brow=outerBrow(m);
@@ -106,6 +106,16 @@ struct Face{
   float rim=.159f*g((x-.841f)/.437f,(y+3.552f-x*.116f)/.176f);
   return (bridge+tip+wing+col-rim)*(kid?.52f:1.f);
  }
+ // One pair of moving anchors for the vermilion, dimples and cheek pads.
+ float mouthLevel()const{return kid?-5.34f:elder?-5.84f:-5.73f;}
+ float spread(float side)const{
+  return (kid?1.947f:elder?2.341f:2.178f)+.545f*corner(side)-.754f*e.round-.075f*talk;
+ }
+ float commissure(float side)const{
+  float pull=corner(side)*(1-.74f*e.round);
+  return mouthLevel()+(kid?.558f:elder?.761f:.789f)*pull+
+         (.1f*e.skew+(elder?-.033f:.031f)*glee)*side-.079f*talk+(kid?.135f:-.039f);
+ }
  float depth(float X,float y){
   float x=abs(X),side=X<0?-1:1;
   float c=.10f*g((x-5)/2.74f,(y+2)/3)*side;
@@ -123,21 +133,28 @@ struct Face{
   c+=(.051f+.074f*lift)*g((x-3.81f)/1.71f,(bag-.39f)/.349f);
   c-=(kid?.013f:elder?.259f:.126f)*g((x-5.43f)/1.31f,(y+4.89f)/1.49f);
   c+=(kid?.11f:elder?.14f:.046f)*g((x-5.07f)/1.83f,(y+6.44f)/1.54f);
-  float fold=x-2.303f-.699f*(-y-4.27f)-.393f*pull+.216f*sq((y+4.81f)/1.28f);
-  c-=(kid?.015f:(elder?.035f:.019f)+.073f*lift)*g(fold/.232f,(y+4.639f)/1.36f);
-  c+=(kid?.024f:.056f+.057f*lift)*g((fold-.612f)/.726f,(y+4.42f)/1.64f);
+  float cx=spread(side),cy=commissure(side);
+  float dx=x-cx,dy=y-cy;
+  // As the smile broadens the cheek slides up and out from the corner.
+  // The fold curls around the lip and softens again before the chin.
+  float f=sm(-3.02f,cy-.28f,y);
+  float fold=x-mix(1.46f+.07f*lift,cx+.39f,f)-.31f*sinf(PI*f);
+  float tension=lift*.57f+.43f*pull;
+  float envelope=sm(-2.72f,-3.51f,y)*sm(-1.06f,.43f,dy);
+  c-=(kid?.014f:(elder?.033f:.018f)+.053f*tension)*envelope*gauss(fold/.28f);
+  c+=(kid?.019f:.042f+.083f*tension)*envelope*gauss((fold-.545f)/.746f);
   c+=nose(X,y);
-  // Philtrum, muzzle, mental groove and chin pad.
-  c+=.038f*g((x-.378f-.099f*(-y-4.536f))/.143f,(y+4.661f)/.581f);
-  c+=.273f*g(x/2.136f,(y+5.614f)/1.306f);
-  c-=.107f*g(x/1.641f,(y+7.114f+.331f*talk)/.48f);
-  c+=.216f*g(x/2.026f,(y+8.573f)/1.23f);
-  float crease=x-((elder?2.493f:2.226f)+.498f*pull);
-  float dimple=crease-.622f+.199f*lift;
-  if(!kid)c-=(elder?.138f:.112f)*lift*g(dimple/.365f,(y+5.916f-.946f*pull)/.322f);
-  c-=(.074f+.19f*pull)*g(crease/.49f,(y+5.732f-.866f*pull)/.455f);
+  // The philtrum shortens above a raised lip. The chin pad rolls
+  // beneath the lower lip as the jaw opens.
+  c+=.081f*g((x-.38f-.114f*(-y-4.52f))/.199f,(y+4.66f-.143f*glee)/.565f);
+  c+=(.297f+.112f*e.round)*g(x/2.136f,(y+5.614f)/1.306f);
+  c-=.176f*g(x/1.557f,(y+6.84f+.458f*talk-.126f*glee)/.396f);
+  c+=.272f*g(x/2.013f,(y+8.45f)/1.23f);
+  c-=(.084f+.15f*pull)*g(dx/.431f,(dy+.006f)/.412f);
+  c+=(.034f+.091f*pull)*g((dx-.158f)/.531f,(dy+.46f)/.461f);
   if(!kid){
-   c-=.057f*lift*g((crease-.92f)/.39f,(y+5.38f-.81f*pull)/.52f);
+   c-=(elder?.114f:.081f)*lift*g((dx-.414f+.043f*dy)/.241f,(dy-.064f)/.337f);
+   c-=.056f*lift*g((dx-.89f)/.418f,(dy-.36f)/.527f);
    // Creases fan out from the lateral canthus as the cheek bunches up.
    if(x>4.48f&&y<1.16f&&y>-1.94f){
     float u=x-4.48f,l=y-.149f-.054f*side-.17f*lift;
@@ -191,6 +208,19 @@ struct Face{
   patch(nu,nv,{tone,SKIN},[&](float u,float v){
    float y=-11+23*v,angle=TAU*u-1.06f*sinf(TAU*u)*.61f,x;
    Row b=slice(y);float ct=cosf(angle);x=b.w*sinf(angle);
+   // Advect pigment and fine relief up the cheek with the zygomaticus.
+   // Re-evaluate the surface at the displaced point so the smile cannot
+   // leave a gap at the lip or push the skin through the lower lid.
+   if(ct>.12f && y<1 && y>-9){
+    float m=x<0?-1:1;
+    float tissue=sm(.12f,.56f,ct)*sm(1,-.93f,y)*sm(-9,-6.36f,y);
+    float pad=raised(m)*g((abs(x)-3.91f)/1.89f,(y+3.18f)/2.29f);
+    float pull=corner(m)*g((abs(x)-2.62f)/1.43f,(y+5.43f)/1.311f);
+    x+=m*tissue*(.12f*pad+.31f*pull);
+    y+=tissue*(.406f*pad+.369f*pull);
+    b=slice(y);
+    ct=sqrtf(max(0.f,1-sq(x/b.w)));
+   }
    return a({x,jy(y),front(b,x,y,ct)});
   },true);
   for(U n=start;n<vert.size();n++){
@@ -224,23 +254,23 @@ struct Face{
   arc(b({-.14f*m,-1.39f,.72f}),b({.54f*m,-.51f,.72f}),b({.92f*m,.42f,.71f}),b({-.31f*m,1.54f,.67f}),.193f,{skin,SKIN},.53);
  }
  void eyes(float m){
-  float half=kid?1.836f:elder?1.767f:1.819f,center=kid?3.074f:elder?3.115f:3.086f;
+  float half=kid?1.82f:elder?1.682f:1.74f,center=kid?3.074f:elder?3.115f:3.086f;
   float y0=(kid?-.498f:.066f)+.026f*m;
   float brow=outerBrow(m),joy=raised(m);
   float pinch=joy+.47f*e.squint;
   float lower=sm(-.023f,-.321f,e.up);
   // The lower lid rises with the apple of the cheek. Relax the outer
   // third of the upper lid for a smile and the inner third on a blink.
-  float lift=(1-sat(e.blink))*(kid?1.377f:elder?1.141f:1.23f)*
+  float lift=(1-sat(e.blink))*(kid?1.355f:elder?1.079f:1.149f)*
     clamp(1-.169f*lower-(kid?.18f:elder?.236f:.235f)*pinch-.121f*e.squint+.107f*brow-.017f*m+.037f*e.skew*m,.472f,1.227f);
   float dx=m*clamp(kid?1.06f*e.gaze:1.022f*e.gaze,-.683f,.683f)-.067f;
   float dy=kid?.11f+.813f*e.up:.127f+.041f*joy+clamp(e.up,-.292f,.259f);
   auto x=[&](float p){return m*(center+half*p);};
   auto low=[&](float p){
    float belly=powf(max(.00001f,1-p*p),.889f);
-   float tilt=(kid?-.021f:elder?.109f:.151f)+.027f*joy;
+   float tilt=(kid?-.021f:elder?.088f:.137f)+.043f*joy;
    float rim=(kid?.59f:elder?.473f:.491f)-.126f*pinch+.038f*lift-.059f*e.blink-.057f*dy;
-   float curl=.177f*pinch*gauss((p-.044f)/.619f)+.076f*gauss((p+.79f)/.217f)-.076f*gauss((p-.36f)/.47f);
+   float curl=.21f*pinch*gauss((p-.035f)/.729f)+.076f*gauss((p+.79f)/.217f)-.076f*gauss((p-.36f)/.47f);
    float margin=y0+tilt*p+.038f*joy-.028f*e.squint;
    float open=belly*(curl-rim*(1+.16f*p))-.047f*gauss((p+.929f)/.125f);
    // The same lashes describe a low arc during a quiet blink and an
@@ -268,7 +298,7 @@ struct Face{
     float p=2*float((i-start)%(nu+1))/nu-1,v=float((i-start)/(nu+1))/nv;
     float y=mix(low(p),top(p),v),xx=half*p-dx,yy=y-y0-dy;
     xx*=1+.156f*sq(dx); // foreshortening as the iris approaches a canthus
-    float r=sqrtf(xx*xx+yy*yy)/(kid?.925f:elder?.746f:.782f);
+    float r=sqrtf(xx*xx+yy*yy)/(kid?.915f:elder?.692f:.729f);
 #ifdef DYNAMIC_IRIS
     // Only R streams with the performance. G and B stay fixed to the eye
     // surface and carry canthus position and height between the two lids.
@@ -293,8 +323,8 @@ struct Face{
     if(r>.005f)orb(pt(x(p),yy,globe(p,yy)+.028f),V{1,.81,.64}*r,{c,GLOW},10);
    };
    float side=elder?-1.f:1.f;
-   glint(.223f*side,.133f,.104f,0xffe6bf);
-   glint(-.274f*side,-.126f,.05f,0x92b3cc);
+   glint(.231f*side,.104f,.081f,0xffdeb8);
+   glint(-.251f*side,-.117f,.039f,0x92b3cc);
   }
   for(int d:{-1,1}){
    bool up=d>0;
@@ -303,9 +333,9 @@ struct Face{
     float y=up?top(p):low(p),shape=powf(max(.0001f,1-p*p),.53f);
     float h=(up?(1.055f-.17f*lift):.863f)+.082f*p;
     float z=globe(p,y)+.023f;
-    z=z*sq(1-v)+shape*(.121f*gauss((v-.233f)/.22f)+.058f*gauss((v-.72f)/.237f));
+    z=z*sq(1-v)+shape*(.126f*gauss((v-.203f)/.215f)+.066f*gauss((v-.602f)/.231f));
     if(up)z-=shape*(elder?.051f:.047f)*(1-.69f*e.blink)*sm(-.93f,-.16f,p)*gauss((v-.422f-.128f*p)/.096f);
-    else z+=shape*((.048f+.063f*joy)*gauss((v-.315f)/.252f)-.041f*gauss((v-.69f)/.128f));
+    else z+=shape*((.038f+.042f*joy)*gauss((v-.324f)/.29f)-.019f*gauss((v-.675f)/.166f));
     return pt(x(p),y+d*(shape*h+.031f)*v,z+add);
    };
    patch(n,k,{tone,SKIN},[&](float u,float v){return lid(2*u-1,v);});
@@ -316,7 +346,7 @@ struct Face{
     float foldShade=up?(kid?.131f:elder?.267f:.277f)*sm(-.927f,-.21f,p):.071f;
     float shadow=foldShade*gauss((v-.423f-.128f*p)/.093f)+(up?.399f:.09f)*gauss(v/.092f);
     if(!up){
-     shadow+=(.053f+.074f*joy)*gauss((v-.681f)/.128f)+.145f*gauss((v-.18f)/.161f);
+     shadow+=(.06f+.067f*joy)*gauss((v-.696f)/.171f)+.089f*gauss((v-.18f)/.181f);
      base=base*mix(V{.91f,.986f,1.026f},V{1,1,1},sm(.12f,.54f,v));
     }
     vert[i].color=mix(base,rgb(0x9c534b),.41f*sm(-.51f,-.98f,p)*(1-v))*(1.-shadow);
@@ -326,8 +356,8 @@ struct Face{
     // The lower waterline and the small mound of the inner corner are
     // attached to the lid surface, including while the eye is closed.
     sweep([&](float u){return lid(-.77f+1.514f*u,.065f,.028f);},[&](float u){
-     return (.004f+.024f*sinf(PI*u))*(.14f+.86f*lift);
-    },Material{0xc48e78,SKIN},36,5);
+     return (.005f+.028f*sinf(PI*u))*(.14f+.86f*lift);
+    },Material{0xbc7569,SKIN},36,5);
     patch(11,5,{0x995449,SKIN},[&](float u,float v){
      float p=-.984f+.319f*u;
      float rise=(.583f-.518f*u)*v;
@@ -375,78 +405,99 @@ struct Face{
         strandColour()+tone*(kid?.123f:.019f+.206f*(1-base)),4);
   }
  }
- float lipCurve(float p){
-  float z=abs(p), smile=glee*(1-.646f*e.round);
-  float bow=-.067f*gauss(p/.192f)+.038f*gauss((z-.32f)/.212f);
-  float tilt=(elder?-.068f:.061f)*smile+(kid?.045f:.181f)*e.skew;
-  // At rest the corners meet. Stretch each commissure outward and up
-  // independently, leaving the middle of the lower lip free to drop.
-  float pull=(kid?.51f:elder?.686f:.646f)*smile;
-  return (kid?-5.343f:elder?-5.847f:-5.741f)+.089f*smile-.163f*talk+
-    pull*(.472f*z*z+.528f*sm(.267f,.95f,z))+
-    (kid?.13f:.031f)*z*z+tilt*p*z+bow*(1-.57f*smile)-.087f*gauss((z-.976f)/.099f);
+ // Upper lip rolls off the incisors. The lower lip follows the jaw.
+ // The arch is restrained at the corners even in the widest laugh.
+ float lipEdge(float p,bool upper){
+  float t=abs(p),side=p<0?-1.f:1.f;
+  float grin=glee*(1-.77f*e.round);
+  float pull=sm(.296f,1.085f,t);
+  float bow=-.071f*gauss(t/.174f)+.046f*gauss((t-.298f)/.154f);
+  float mid=mouthLevel()+.021f*grin+bow*(1-.554f*grin);
+  float seam=mix(mid,commissure(side),pull)+.051f*grin*t*t;
+  seam+=.113f*e.skew*p*(1-t*t)-.062f*gauss((t-.956f)/.092f);
+  float breadth=powf(max(0.f,1-p*p),.749f+.89f*e.round-.205f*grin);
+  float shape=breadth*(1-.496f*sm(.537f,.941f,t));
+  float rise=.024f+.158f*talk+.312f*grin*grin;
+  float drop=.023f+.979f*talk-.094f*grin*grin;
+  // Both edges move towards the faster cheek. Keep a soft central
+  // cushion on the lower lip and two small peaks on the upper.
+  float pad=upper?.072f*grin*gauss((t-.43f)/.218f):.041f*grin*gauss(t/.281f);
+  return seam+shape*((upper?rise:-drop)*(1+.144f*e.skew*p)+pad*talk);
  }
  void mouth(){
-  float width=(kid?1.926f:elder?2.321f:2.198f)+.473f*glee-.762f*e.round-.095f*talk;
-  float gap=(kid?.034f:.032f)+1.183f*talk+.141f*glee*glee;
-  auto edge=[&](float p,float v){
-   float shape=powf(max(.00001f,1-p*p),.913f+.702f*e.round-.367f*glee);
-   shape*=1.-.461f*sm(.563f,.99f,abs(p));
-   float lip=lipCurve(p);
-   return lip+shape*gap*(v-.544f-.069f*glee*p*p)*(.999f+.208f*e.skew*p-.055f*glee*gauss((abs(p)-.68f)/.203f));
-  };
-  auto cavity=[&](float u,float v,float extra=0){
-   float p=2*u-1;
-   return pt(width*p,edge(p,v),.039f+.21f*e.round+extra);
-  };
-  patch(56,10,{0x381716,MATTE},[&](float u,float v){return cavity(u,v);});
-  for(U i=vert.size()-57*11;i<vert.size();i++){
-   U k=i+57*11-vert.size();float p=float(k%57)/28-1,v=float(k/57)/10;
+  auto span=[&](float p){return spread(p<0?-1:1);};
+  auto inset=[&](float p){return (1-.994f*sm(.57f,1.f,abs(p)))*(.045f+.083f*e.round);};
+  const int nx=72,ny=14;
+  U st=vert.size();
+  patch(nx,ny,{0x381716,MATTE},[&](float u,float v){
+   float p=2*u-1, y=mix(lipEdge(p,false),lipEdge(p,true),v);
+   return pt(p*span(p),y,.021f+inset(p)*(.37f+.27f*sq(2*v-1)));
+  });
 #ifdef DYNAMIC_IRIS
-   // Reserve the matte colour channels for material and UV in this patch.
-   vert[i].color={0,(p+1)*.5f,v};
-#else
-   vert[i].color+=V{.198,.119,.108}*g(p/.56f,(v-.21f)/.144f)*sm(.36,1,gap);
-#endif
+  for(U i=st;i<vert.size();i++){
+   U j=i-st;
+   vert[i].color={0,float(j%(nx+1))/nx,float(j/(nx+1))/ny};
   }
-  if(gap>.046f){
-   U start=vert.size();
-   // Expose the incisal edge gradually; the upper teeth do not follow the jaw.
-   float show=sm(.142f,.451f,gap)*(1-.83f*e.round);
-   float band=show*min(.788f,(.133f+.232f*glee+.109f*talk)/gap);
-   patch(76,6,{0xe1d2c5,MATTE},[&](float u,float v){
-    float p=u*2-1;
-    float fluting=powf(.5f+.5f*cosf(TAU*(p*2.82f+.27f*p*p*p)),8);
-    float length=band*(1.-.224f*p*p-.101f*fluting-.089f*sm(.28f,.386f,abs(p)))*sm(1,.875f,abs(p));
-    return cavity(.085f+.83f*u,1-length*v,.072f-.024f*fluting);
-   });
-   for(U i=start;i<vert.size();i++){
-    float p=float((i-start)%77)/38-1,v=float((i-start)/77)/6;
-#ifdef DYNAMIC_IRIS
-    vert[i].color={1,(1+p)*.5f,v};
-#else
-    float fluting=powf(.5f+.5f*cosf(TAU*(p*2.82f+.27f*p*p*p)),8);
-    vert[i].color=vert[i].color*(1.009f-.349f*p*p-.157f*sq(1-v)-.081f*fluting)*(.4f+.6f*show);
 #endif
+  // Each incisor and canine has a fixed seat in head space. Clip
+  // against the moving lips, including the frame of full occlusion.
+  // A hidden tooth collapses to a strip to preserve the vertex count.
+  const float stations[]={.0f,.793f,1.464f,2.092f,2.621f};
+  const int nu=16,nv=7;
+  for(float side:{-1.f,1.f})for(int k=0;k<4;k++){
+   U start=vert.size();
+   patch(nu,nv,{0xd9ccbe,MATTE},[&](float u,float v){
+    float s=side<0?1-u:u;
+    float x=.024f+side*mix(stations[k],stations[k+1],s)*(elder?1.044f:.997f);
+    float p=clamp(x/span(x),-.951f,.951f);
+    float crown=1-sq(2*s-1);
+    float tip=(k==1?.054f:k==2?.028f:k==3?.103f:0);
+    float gum=mouthLevel()-.047f+tip+.029f*x*x+.011f*side
+        +(.049f+(k==2?.023f:0))*powf(1-crown,6.f);
+    // Invert the soft-tissue jaw offset at the incisal edge.
+    float target=jy(gum)+(.802f*talk+.071f*glee)*sm(-5.11f,-8.5f,gum);
+    for(int j=0;j<3;j++)gum+=(target-jy(gum))/vertical;
+    float hi=lipEdge(p,true),lo=lipEdge(p,false);
+    float cut=clamp(gum,lo+.01f*(hi-lo),hi);
+    float length=(hi-cut)*sm(.871f,.511f,abs(p))*(1-.904f*e.round)*sm(.092f,.288f,hi-lo);
+    float y=hi-length*v;
+    float arch=(1-.73f*sq(p))*(.076f+.031f*crown+.014f*sinf(PI*v));
+    return pt(span(p)*p,y,.033f+inset(p)*.681f+arch);
+   });
+#ifdef DYNAMIC_IRIS
+   for(U i=start;i<vert.size();i++){
+    U j=i-start;
+    vert[i].color={1,float(j%(nu+1))/nu,float(j/(nu+1))/nv};
    }
+#endif
   }
   for(int s:{-1,1}){
    bool upper=s>0;
-   U st=vert.size();
-   patch(56,10,{tone,SKIN},[&](float u,float v){
-    float p=2*u-1,r=abs(p);
-    float shape=powf(max(.001f,1-p*p),.739f);
-    float fade=1-.6f*sm(.63f,.99f,r);
-    float h=(upper?.663f+.139f*gauss((r-.292f)/.199f)-.105f*gauss(p/.18f):.811f-.145f*r)*(1-.199f*glee);
-    float y=edge(p,float(upper))+s*shape*h*v*fade;
-    float z=.019f+(.151f+.236f*e.round+(upper?.116f:.174f)*sin(PI*v))*shape*sq(1-v*v)*fade;
-    return pt(width*p,y,z);
+   st=vert.size();
+   patch(nx,ny,{tone,SKIN},[&](float u,float v){
+    float p=2*u-1,t=abs(p),grin=glee*(1-.623f*e.round);
+    float arch=.056f+.944f*powf(max(.0001f,1-p*p),.569f);
+    float contour=upper?.698f+.131f*gauss((t-.291f)/.17f)-.089f*gauss(p/.17f):
+                        .784f-.137f*t+.041f*gauss((t-.37f)/.263f);
+    float tissue=arch*(1-.254f*sm(.59f,.978f,t))*(1-.202f*grin+.084f*e.round);
+    float y=lipEdge(p,upper)+s*tissue*contour*v;
+    float tubercle=upper?.086f*gauss(p/.25f):.052f*gauss((t-.312f)/.264f);
+    float volume=(upper?.212f:.301f)+tubercle+.29f*e.round-.06f*grin;
+    float roll=upper?.316f-.066f*grin:.294f+.126f*talk;
+    float z=volume*gauss((v-roll)/(upper?.386f:.419f))+.114f*sq(1-v);
+    z+=.016f*gauss((v-.68f)/.184f)*sm(.83f,.45f,t);
+    // Turn the edges into the cheeks instead of ending in a point.
+    float x=p*(span(p)+.049f*sinf(PI*v)*sm(.49f,.96f,t));
+    float cornerPad=.036f*gauss((t-.901f)/.142f)*gauss((v-.432f)/.28f);
+    return pt(x,y,.011f+(tissue*z+cornerPad)*sm(1,.744f,v)*sm(1,.909f,t));
    });
    for(U i=st;i<vert.size();i++){
-    float u=2*float((i-st)%57)/56-1,v=float((i-st)/57)/10;
-    V c=upper?rgb(elder?0x9d5651:0xa95450):rgb(elder?0xc07a69:0xd8796e);
-    float fade=max(sm(.239f,.991f,v),sm(.672f,1,abs(u))*.732f);
-    vert[i].color=mix(c,colour(width*u,lipCurve(u)),fade)*(1-.093f*sq(u)-.148f*gauss(v/.136f));
+    U j=i-st;
+    float p=2*float(j%(nx+1))/nx-1,v=float(j/(nx+1))/ny;
+    V shade=upper?rgb(elder?0x955649:0xa05854):rgb(elder?0xbf8070:0xd18479);
+    float fade=max(sm(.263f,.934f,v),sm(.535f,1.02f,abs(p))*.867f);
+    V skin=colour(span(p)*p,lipEdge(p,upper)+s*v*.69f);
+    vert[i].color=mix(shade,skin,fade)*(1-.079f*sq(p)-.22f*gauss(v/.142f));
    }
   }
  }
