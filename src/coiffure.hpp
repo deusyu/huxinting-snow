@@ -1,6 +1,24 @@
  // The second visitor keeps a clean upper lip. Side whiskers grow
  // shallower towards the chin so the contour and even a small smile read.
  void beard(){
+  // The short, downy hairs break the cheek silhouette in backlight.
+  // Work from the same horizontal slices as the animated mandible.
+  // Keep their random stream independent of the headdress and long locks.
+  U saved=ran;
+  if(near&&!kid)for(float m:{-1.f,1.f})for(int i=0;i<156;i++){
+   float y=-.82f-7.93f*randomf(),q=.88f+.72f*randomf();
+   float length=.066f+.14f*randomf(),angle=.022f*jitter();
+   auto down=[&](float t){
+    float h=y-length*t,w=q+angle*t;
+    Row b=slice(h);
+    float x=b.w*sinf(w)*m;
+    float r=.081f*t*(2-t)-.027f;
+    return a({x+m*r*sinf(w),jy(h),front(b,x,h,cosf(w))+r*cosf(w)});
+   };
+   wisp(down(0),down(.31),down(.69),down(1),.006f+.005f*randomf(),
+        tone*(.51f+.26f*randomf()),3,{m*sinf(q),0,cosf(q)});
+  }
+  ran=saved;
   if(!elder)return;
   for(float m:{-1.f,1.f})for(int i=0;i<(near?216:59);i++){
    float t=randomf(),k=randomf();
@@ -94,6 +112,18 @@
    V f=point(q+shift*1.7f,.72f,.43f+ext);
    wisp(b,c,d,f,.023f+.024f*randomf(),strandColour(),6,{sinf(q),.18f,cosf(q)});
   }
+  // Short flyaways interrupt the polished edge of the swept-back hair.
+  U saved=ran;
+  if(near&&!kid)for(int i=0;i<109;i++){
+   float q=2.19f*jitter(), v=.04f+.09f*randomf();
+   float bend=.205f*sinf(q)+.093f*jitter(), height=.15f+.28f*randomf();
+   V start=point(q,-.035f*randomf(),-.13f);
+   V c=point(q+bend*.23f,v*.36f,height);
+   V d=point(q+bend*.83f,v,height+.23f);
+   V tip=point(q+bend,v*1.67f,.29f+.39f*randomf());
+   wisp(start,c,d,tip,.012f+.009f*randomf(),strandColour(),6,{sinf(q),.21f,cosf(q)});
+  }
+  ran=saved;
   // A lock follows the actual curved forehead, so no part of a thin
   // strand disappears behind the brow when the sitter raises his eyes.
   auto lock=[&](float m,float x0,float y0,float x1,float y1,float curve,float lift,float width,V ink){

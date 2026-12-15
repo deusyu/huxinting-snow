@@ -1,6 +1,6 @@
 """Build a WebGL performance from the same procedural stage used by the movie."""
 from pathlib import Path
-import gzip, re, os, subprocess, shutil, sys
+import gzip, re, os, struct, subprocess, shutil, sys
 
 root = Path(__file__).resolve().parents[1]
 os.chdir(root)
@@ -32,11 +32,15 @@ heads = heads.replace('near?88:36','near?59:36').replace('near?26:12','near?20:1
 (work/'coiffure.hpp').write_text(read("coiffure.hpp"))
 heads = heads.replace('skull();ear(-1);ear(1);eyes(-1);eyes(1);mouth();beard();hair();',
  'joint(a,.023);skull();ear(-1);ear(1);joint(a,.012);eyes(-1);eyes(1);joint(a,.009);mouth();joint(a,.036);beard();hair();')
+# The HXI6 reader locates the iris controls by the eye part. Do not
+# silently combine the face into one piece when the source is refactored.
+if heads.count('joint(a,') != 4:
+    raise SystemExit("Check the four Face.draw() boundaries before exporting.")
 (work/'heads.hpp').write_text(heads)
 
 act = read("acting.hpp")
 act = re.sub(r'int count=\(id==0.+?;', 'int count=2450;', act)
-act = act.replace('lowerCoat(b,cloth);','joint(b); lowerCoat(b,cloth); joint(b);')
+act = act.replace('lowerCoat(b,cloth,id);','joint(b); lowerCoat(b,cloth,id); joint(b);')
 act = act.replace('V guide=un(cross(tangent(1),Y));','joint(world.at(wrist),.22); V guide=un(cross(tangent(1),Y));')
 act = act.replace('a=a.at(O,0,0,twist);','a=a.at(O,0,0,twist); joint(a,.061);')
 act = act.replace('cup(a,fill);','cup(a,fill); joint(a,.044);')
@@ -79,8 +83,22 @@ if sys.argv[1:]==["--approach"]:
     os.replace(work/'welcome.gz',asset)
     print(asset,asset.stat().st_size)
     sys.exit(0)
-if sys.argv[1:]:
-    sys.exit("Usage: python3 tools/interior.py [--approach]")
+keep_camera = sys.argv[1:]==["--keep-camera"]
+if sys.argv[1:] and not keep_camera:
+    sys.exit("Usage: python3 tools/interior.py [--keep-camera | --approach]")
+
+asset=Path("site/interior-stage.bin.gz")
+if keep_camera:
+    # HXI5 and HXI6 both begin with a four-word header and a track of
+    # (eye.xyz, target.xyz, span). Avoid platform-specific rounding changes.
+    track=struct.Struct(f'<{540*7}f')
+    if not asset.is_file():
+        sys.exit("The previous interior-stage.bin.gz is required with --keep-camera")
+    with gzip.open(asset,'rb') as previous:
+        version, frames, _, _ = struct.unpack('<IIII', previous.read(16))
+        if version not in (0x35495848,0x36495848) or frames!=540:
+            sys.exit("Expected a 540-frame HXI5 or HXI6 camera track")
+        camera=previous.read(track.size)
 
 # Reuse the compact vertex format, clustering and ambient shadows.
 mesh = Path('tools/mesh.cpp').read_text().split('int main()')[0]
@@ -98,9 +116,18 @@ exe=work/'generate'
 subprocess.run([os.environ.get('CXX','c++'), '-I'+str(work), '-Isrc','-O3','-Wno-narrowing','-std=c++17','tools/interior.cpp','-o',str(exe)],check=True)
 with (work/'motion.bin').open('wb') as fp:
     subprocess.run([str(exe)], stdout=fp,check=True)
+if keep_camera:
+    with (work/'motion.bin').open('r+b') as fp:
+        if struct.unpack('<II',fp.read(8))!=(0x36495848,540):
+            sys.exit("Check the generated camera track layout")
+        fp.seek(16)
+        generated=fp.read(track.size)
+        if not all(abs(a-b)<.00002 for a,b in zip(track.unpack(generated),track.unpack(camera))):
+            sys.exit("Camera has changed beyond rounding tolerance. Check the shot before replacing it.")
+        fp.seek(16)
+        fp.write(camera)
 with (work/'motion.bin').open('rb') as fp, (work/'motion.gz').open('wb') as out:
     with gzip.GzipFile(fileobj=out, mode='wb',mtime=0, compresslevel=6) as zipped:
         shutil.copyfileobj(fp,zipped)
-asset=Path("site/interior-stage.bin.gz")
 os.replace(work/'motion.gz',asset)
 print(asset,asset.stat().st_size)
