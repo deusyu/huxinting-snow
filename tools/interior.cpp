@@ -25,9 +25,8 @@ struct Piece{
  vector<U> map,ref;
  vector<float> delta;
  vector<Shape> deformations;
- vector<unsigned char> eyes;
 
- float tol;
+ float tol,radius2=0;
  bool eye=false;
 
  void prepare(size_t frames) {
@@ -45,9 +44,10 @@ struct Piece{
   keys.push_back(a);
   for(U i=0;i<n;i++){
    auto &v=vert[ref[i]];
-   V d=inverse(a,v.p-a.p)-pose[i];
+   V local=inverse(a,v.p-a.p);
+   radius2=max(radius2,dot(local,local));
+   V d=local-pose[i];
    delta.insert(delta.end(),{d.x,d.y,d.z});
-   if(eye)eyes.push_back(uint8_t(sat(v.color.x)*255+.5f));
   }
  }
  void reduce(){
@@ -56,9 +56,9 @@ struct Piece{
   size_t rows=keys.size(),cols=n*3;
   if(rows<2)return;
   float worst=0;
-  // The lips clip eight individual crowns. During consonants that
-  // contact is too local for the 32 shapes used by larger movements.
-  const int limit=tol<.02f?64:32;
+  // The oral cavity deforms under the lip margins. Local wrinkles and
+  // consonant closures need more modes than the clothing does.
+  const int limit=tol<.03f?64:32;
   for(int iteration=0;iteration<=limit;iteration++){
    size_t best=0;
    worst=0;
@@ -88,12 +88,14 @@ struct Piece{
  }
  void write(){
   scalar(n); scalar(indexCount);scalar(deformations.size());scalar(eye);
+  // Conservative local sphere over every key, with room for quantization.
+  number(sqrtf(radius2)+1.f);
   for(auto &a:keys){vec(a.p);vec(a.r);vec(a.u);vec(a.f);}
   for(auto &d:deformations)bytes(d.curve.data(),d.curve.size()*4);
   // The JS reader lays out the sparse corrective positions as RGBA8 texels.
   for(auto &d:deformations)bytes(d.data.data(),d.data.size());
-  if(eye)bytes(eyes.data(),eyes.size());
-  while(ftell(stdout)%4)putchar(0);
+  // Only the RGB8 deltas break word alignment. Avoid ftell on a pipe.
+  for(size_t i=n*deformations.size()*3;i%4;i++)putchar(0);
  }
 };
 // The four lamp samples leave terraces across a cheek as the actor turns.
@@ -189,13 +191,17 @@ void generate(float from,float until,float base,vector<float> times,Gen generate
  number(from);number(until);scalar(times.size());scalar(pieces.size());
  bytes(times.data(),times.size()*4);
  save();
- // HXI5: only groups containing a face carry expression samples.
+ // HXI6: track the iris centres in head space. Only six floats per
+ // pose are needed, even for a dense lid and eyebrow mesh.
  const auto sitter=Face::sitter;
  scalar(sitter);
  for(auto t:times){
   run(t);
   assert(sitter==Face::sitter);
-  if(sitter)bytes(Face::muscles,sizeof Face::muscles);
+  if(sitter){
+   bytes(Face::muscles,sizeof Face::muscles);
+   bytes(Face::iris,sizeof Face::iris);
+  }
   assert(bounds.size()==pieces.size()+1);
   for(U j=0;j<pieces.size();j++){
    auto &p=pieces[j];
@@ -216,7 +222,7 @@ vector<float> range(int a,int b,int step=1){
  return out;
 }
 int main(){
- scalar(0x35495848);scalar(540);scalar(9);scalar(0);
+ scalar(0x36495848);scalar(540);scalar(9);scalar(0);
  for(int f=1116;f<1656;f++){
   T=f/24.f; stage();
   vec(lens.eye);vec(target);number(spanWidth);

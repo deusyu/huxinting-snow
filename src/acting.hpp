@@ -71,11 +71,13 @@ void knitWrist(V wrist,V out,float size){
  lathe(a.scaled(size),{{-6,2.68,2.8},{-1.4,2.29,2.39},{0,1.96,2.24},{.87,1.58,1.72},{1.27,1.07,1.04},{1.48,.15,.12}},hand,28,4,.095);
 }
 }
-void sleeve(V from,V elbow,V wrist,Material cloth,float size=1){
+void sleeve(V from,V elbow,V wrist,Material cloth,float size=1,bool gathered=false){
  using namespace weave;
  size_t start=vert.size();
  bool macro=T>=58.333f&&T<63.25f;
- V out=un(wrist-elbow); V end=wrist-out*((macro?5.52f:4.f)*size);
+ // Keep the working sleeve tucked above the kettle. Its shorter outer
+ // cuff exposes a strip of linen and leaves the fingers free to close.
+ V out=un(wrist-elbow); V end=wrist-out*((gathered?10.5f:macro?5.52f:4.f)*size);
  // Transport the cross section along the arm. A pure Frenet frame flips at inflections.
  auto spine=[&](float t){return bez(from,mix(from,elbow,.86f),mix(elbow,end,.07f),end,t);};
  auto tangent=[&](float t){return un(spine(min(1.f,t+.002f))-spine(max(0.f,t-.002f)));};
@@ -94,13 +96,17 @@ void sleeve(V from,V elbow,V wrist,Material cloth,float size=1){
  auto surface=[&](float u,float s,float a=0.f,float along=0.f){
   Axis b=axis(max(s,0.f));float q=u*TAU;
   if(s<0) s*=.167f;
-  float arm=(9.88f-2.38f*s+3.32f*sin(s*PI));
+  // Taper the padded upper sleeve into the shoulder seam. Preserve the
+  // turned cuff and its inner facing at the wrist.
+  float arm=(9.88f-2.38f*s+3.32f*sin(s*PI))*
+            (1-(macro?0.f:size<.8f?.079f:.127f)*sm(.88f,.34f,s));
   float fold=.65f*billow(6*q+2.8f*s+.56f*sinf(3*q))+.41f*billow(10*q-6*s+.64f*cosf(4*q));
   float crease1=.84f*crease((s-.54f-.102f*cosf(2*q+1.8f))*43)
     +.73f*crease((s-.35f-.09f*sinf(q))*39)+.77f*crease((s-.75f+.109f*cosf(q+.21f))*44);
   float scale=.34f+.75f*sinf(PI*s);
   float r=arm+scale*(fold+crease1+.14f*sinf(21*q-8*s))+.22f*billow(4*q-2*s)+a;
   float drop=(.63f+6.61f*sm(.22,.82,s))*(.95f+.11f*cosf(q*3+2.4f*s));
+  if(gathered)drop*=.32f;
   float amt=sm(.27,.9,s);
   if (s<0.f){
    float t=s*PI*(.4998f/.167f);
@@ -138,7 +144,7 @@ void sleeve(V from,V elbow,V wrist,Material cloth,float size=1){
   return mix(surface(u,1,-.92f),in,v);
  },true);
  // Soft linen inner sleeve with a rolled edge.
- Axis lining={wrist-out*(1.23f*size),b.r,b.u,b.f};
+ Axis lining={wrist-out*((gathered?4.35f:1.23f)*size),b.r,b.u,b.f};
  lathe(lining.scaled(size),{{-6.4,5.1,5.8},{-4,4.82,5.34},{-3.6,4.92,5.77},{-2.1,4.56,5.25},{-.81,4.2,4.99},{.08,4.32,4.78},{.31,4.15,4.56},{.04,3.95,4.4},{-1,3.9,4.1},{-1.8,2.5,2.7}},flax.dim(.88),52,4,.29);
  // A gathered inner facing closes the recess around the wrist. Its
  // inner edge lies beneath the skin even as the forearm rolls.
@@ -221,7 +227,7 @@ void claspCup(Axis a,float sign,Material skin,float fill=.66){
 namespace weave {
 // The lapels sit on the same elliptic envelope as the padded coat; the upper
 // edge turns down into the sash rather than hovering in front of the chest.
-V jacket(float angle,float y){
+V jacket(float angle,float y,int id){
  float q=angle;
  float waist=gauss((y-33)*.18f);
  float shoulder=sm(41,54,y),neck=sm(51.6f,65,y);
@@ -232,7 +238,10 @@ V jacket(float angle,float y){
  float add=(fold+.77f*pleat)*(1-.68f*waist)*(1-.57f*neck);
  float w=(19.87f+4.94f*shoulder-17.89f*neck)*spread+add;
  float h=(14.22f+.42f*shoulder-7.51f*neck)*spread+add;
- return {w*sinf(q),y,(h*cosf(q)+1.12f*neck)};
+ // The page has a narrow rib cage and a higher shoulder slope. Use
+ // the same pattern under the lapels, sash and stand collar.
+ float cut=(id==2?.229f:id==0?.097f:.059f)*(1-neck);
+ return {w*(1-cut)*sinf(q),y,h*(1-.61f*cut)*cosf(q)+1.12f*neck};
 }
 void collar(Axis b,Material cloth,float sign,int id){
  bool over=sign>0;
@@ -247,7 +256,7 @@ void collar(Axis b,Material cloth,float sign,int id){
   float thick=layer*sm(.942f,.809f,v)-.7f*sm(.85f,.99f,v);
   float step=.36f*sm(.21f,.25f,p);
   float round=sm(.93f,.42f,p)*.19f+.093f*billow(4*PI*p+.32f*sinf(v*16.f));
-  V raw=jacket(q,y);
+  V raw=jacket(q,y,id);
   float lip=thick+.2f+step+round+.21f*gauss((p-.34f)*17.f)+extra-1.75f*sm(.69f,1,p);
   V pt=raw+V{sinf(q),.12f,cosf(q)}*lip;
   return b(pt);
@@ -319,7 +328,7 @@ void mantle(Axis b,int id){
  }
  seed=save;
 }
-void lowerCoat(Axis b,Material cloth){
+void lowerCoat(Axis b,Material cloth,int id){
  // One heavy outer skirt spans both knees. Its hem settles on the mat
  // independently of torso movement. Fine pleats broaden as they reach the lap.
  auto skirt=[&](float u,float t,float lift=0.f){
@@ -329,9 +338,11 @@ void lowerCoat(Axis b,Material cloth){
   float fold=1.21f*billow(8*q+2*t+1.14f*sinf(3*q+4*t))+.85f*billow(12*q-3*t)+.31f*sin(24*q+6*t)+1.05f*crease((t-.66f-.13f*c-.06f*sinf(6*q))*24);
   float relief=sm(.0,.51,t)*(fold+lift);
   float y=f.y+sm(.11,.4,t)*sm(.841,.5,t)*(2.72f*sq(s)-3.18f*sq(c)+.82f*fold);
-  V p=b({(f.w+relief)*s,y,(f.h+relief)*c+f.z});
+  float width=id==2?.755f:id==0?.904f:.944f;
+  float depth=id==2?.879f:1.f;
+  V p=b({(f.w+relief)*s*width,y,((f.h+relief)*c+f.z)*depth});
   float seat=b.p.y; // the fabric stays on the mat during the bow
-  float liftY=b.f.y*(c*f.h+f.z);
+  float liftY=b.f.y*(c*f.h+f.z)*depth;
   p.y=settle(p.y-liftY*sm(.04,.69,t),seat);
   return p;
  };
@@ -355,51 +366,110 @@ void towel(V wrist,float check){
  patch(46,36,cotton,pad);
  for(float k:{.015f,.958f})patch(46,5,cotton.dim(.69),[&](float u,float v){return pad(u,k+.026f*v,.073f);});
  for(float u:{.0f,.969f})patch(4,36,cotton.dim(.78f),[&](float q,float v){return pad(u+.031f*q,v,.061f);});
- // The thumb braces the far fold of linen, with a soft transition
- // from the wrist to the raised knuckles on the near side.
- Material skin{0xd69873,SKIN};
- auto palm=world.at(wrist+V{-2.93f,2.12f,-.423f},0,.11f,-.29f);
- ball(palm,{3.186f,1.32f,2.451f},skin,28);
- ball(world.at(wrist+V{-.853f,.913f,.039f},.11f,.019f,-.684f),{2.234f,1.45f,1.578f},skin,26);
+ // One continuous flattened palm rises from the wrist to the index
+ // knuckle, following the changing thickness of the linen.
+ Material skin{0xd39572,SKIN};
+ float ease=1.f-check;
+ patch(36,32,skin,[&](float u,float v){
+  Knot p=profile(v,{{.39,.43,.42,-.2},{0,1.03,1.02,.07},
+   {-.72,1.34,1.07,.77},{-1.58,1.79,1.02,1.67},
+   {-2.61,1.98,.95,2.16},{-3.86,2.04,.87,2.54},
+   {-4.87,1.86,.79,2.64},{-5.36,1.31,.59,2.67},{-5.61,.02,.02,2.64}});
+  float q=-u*TAU,s=sinf(q),c=cosf(q),fan=sm(.11f,.51f,v);
+  float z=s*p.w-.37f*fan;
+  float ridge=.057f*fan*sm(0,1,p.w)*sm(.1f,.94f,c)*cosf((p.y-.26f*z+.02f)*6.12f);
+  float y=p.z+c*p.h+ridge+fan*(.42f*ease-.17f*s*s*sm(0,1,p.w));
+  return wrist+V{p.y,y,z};
+ },true);
+ wash(36,32,[](float u,float v){
+  return .94f+.06f*sm(.08f,.43f,v)-.16f*sm(.1f,-.89f,cosf(TAU*u));
+ });
+ // The thumb opposes the index finger on the far side of the pad.
  auto thumb=[&](float t){
-  return wrist+bez({-.531f,.702f,-.88f},{-1.633f,.885f,-2.12f},{-3.18f,.751f,-3.69f},{-4.687f,-.619f,-2.98f},t);
+  return bez(wrist+V{-.58f,.74f,-.62f},wrist+V{-1.52f,1.28f,-1.91f},
+    wrist+V{-2.96f,1.21f,-3.49f-.49f*ease},pad(.644f,.175f)-Z*.34f,t);
  };
- digit(thumb,[](float t){return V{-.172f,.68f-.53f*t,-1};},.766f,skin);
+ digit(thumb,[](float t){return V{-.172f,.68f-.53f*t,-1};},.65f,skin);
  for(int i=0;i<4;i++){
-  const float starts[]={-5.687f,-4.366f,-3.131f,-1.942f};
-  const float ends[]={-.311f,-.694f,-.481f,.049f};
-  const float tilt[]={-.328f,-.171f,-.021f,.138f};
-  float x=starts[i],length=ends[i],splay=tilt[i];
-  float curl=check*(.67f+.071f*i)+.244f*pulse(51.174f+.057f*i,.162f);
+  const float starts[]={-4.83f,-3.81f,-2.79f,-1.86f};
+  const float heights[]={2.59f,2.52f,2.15f,1.83f};
+  const float radii[]={.6f,.614f,.565f,.498f};
+  const float reach[]={.845f,.86f,.801f,.732f};
+  float x=starts[i],y=heights[i]+.42f*ease,r=radii[i];
+  float squeeze=pulse(51.174f+.057f*i,.162f);
+  // Each fingertip follows its own fold as the grip relaxes.
+  V tip=pad(.502f+.121f*i,reach[i]-.009f*squeeze)+Z*(.61f*r-.043f*squeeze);
+  V root=wrist+V{x,y,.85f};
+  V mid=wrist+V{x-.33f,y+.21f,2.25f+.061f*i+.39f*ease};
+  V end=tip+V{.18f,1.31f-.123f*i,.37f+.07f*squeeze};
   auto p=[&](float t){
-   float k=splay*(1.29f+t);
-   V point=bez({x+.913f,2.72f-i*.129f,1.03f},
-     {x+.17f,3.57f-.14f*i,3.83f+.12f*i},
-     {x-.17f+k*.34f,1.14f+.303f*length,3.96f-.096f*i},
-     {x-.166f+k*.513f,length+.242f*curl,2.762f-.348f*curl},t);
-   point.z+=.099f*gauss((t-.478f)/.136f);
-   return wrist+point;
+   return bez(root,mid,end,tip,t)+Z*(.081f*gauss((t-.42f)/.15f));
   };
-  digit(p,[&](float t){return V{splay*.51f,.724f-t*.84f,t*1.389f};},.728f-i*.033f,skin);
+  digit(p,[&](float t){return V{.052f*(i-1.5f),.93f-1.18f*t,1.51f*t};},r,skin);
  }
 }
 }
-void robe(Axis b,Material cloth,int id){
+// Connect a fixed collar to the moving base of the skull. Cross-sections
+// twist between the two frames, keeping the nape full during a head turn.
+void neckline(Axis b,Axis head,int id,float swallow){
+ const float turn=dot(b.r,head.f);
+ const V base=b({0,63,1.38f}),occiput=head({0,-3.84f,-.45f});
+ constexpr int nu=80,nv=27;
+ patch(nu,nv,{id?0xc58d75:0xd8a388,SKIN},[&](float u,float v){
+  float q=TAU*u,s=sinf(q),c=cosf(q),twist=sm(.12f,.9f,v);
+  V center=mix(base,occiput,v);
+  V radial=un(mix(b.dir({s,0,c}),head.dir({s,0,c}),twist));
+  // Sternocleidomastoid bands from the sternum to just behind each ear.
+  // The band opposite the turn becomes more prominent.
+  float angle=abs(q>PI?q-TAU:q);
+  float track=angle-(.424f+1.387f*v);
+  float band=gauss(track/.187f)-.32f*gauss((track+.268f)/.156f);
+  float relief=(.286f-.252f*s*turn)*band;
+  // Larynx slides up on a swallow. The submental plane curves forwards
+  // where the throat meets the underside of the animated chin.
+  relief+=.368f*g(angle/.276f,(v-.423f-.104f*swallow)/.132f);
+  relief-=.087f*g(angle/.491f,(v-.318f-.086f*swallow)/.078f);
+  float throat=sm(.23f,.718f,v)*sm(1,.81f,v);
+  float r=5.54f-.631f*sin(PI*v)+.109f*id+.26f*sq(s)*sm(.51f,.92f,v)
+         +.65f*sm(.31f,0,v)+.84f*throat*sm(.27f,1,c);
+  // Tuck the upper ring under the skull even on the turn to the cup.
+  r-=.86f*sm(.66f,1.f,v);
+  return center+radial*(r+relief*sm(.01f,.245f,v));
+ },true);
+ weave::wash(nu,nv,[](float u,float v){
+  float side=sq(sinf(TAU*u));
+  float collar=.68f+.32f*sm(.174f,.394f,v);
+  float jaw=1-(.36f-.105f*side)*sm(.389f,.716f,v);
+  return collar*jaw;
+ });
+}
+void robe(Axis b,Material cloth,int id,Axis head=world,float swallow=0){
  using namespace weave;
  size_t start=vert.size();
- lowerCoat(b,cloth);
- patch(80,52,cloth,[&](float u,float v){return b(jacket(TAU*u,29+36*v));},true);
+ lowerCoat(b,cloth,id);
+ patch(80,52,cloth,[&](float u,float v){return b(jacket(TAU*u,29+36*v,id));},true);
  wash(80,52,[](float u,float v){return 1.f-.42f*sm(.52f,.95f,v)-.19f*sm(.18,.0,v);});
- Material neck={id==2?0xdd9d7b:id?0xbb8068:0xcd9879,SKIN};
- lathe(b,{{55,10,9,.3},{58,8.21,7.79,.81},{61,6.38,6.22,1.36},{65,5.52,5.26,1.58},{69,5.34,5.35,1.91},{74,5.71,5.59,2.24f}},neck.dim(.922f),46,6,.1f);
- wash(46,30,[](float u,float v){return 1-.301f*sm(.433f,.942f,v);});
+ if(id==2){
+  Material neck={0xdd9d7b,SKIN};
+  lathe(b,{{55,10,9,.3},{58,8.21,7.79,.81},{61,6.38,6.22,1.36},{65,5.52,5.26,1.58},{69,5.34,5.35,1.91},{74,5.71,5.59,2.24f}},neck.dim(.922f),46,6,.1f);
+  wash(46,30,[](float u,float v){return 1-.301f*sm(.433f,.942f,v);});
+ }else{
+#ifdef PAVILION_DETAIL
+  // Keep the throat's corrections off the much larger coat and fur mesh.
+  joint(b,.029f);
+#endif
+  neckline(b,head,id,swallow);
+#ifdef PAVILION_DETAIL
+  joint(b);
+#endif
+ }
  // Layered stand collar conceals the shoulder to neck join.
  lathe(b,{{57,12.94,11.61,.61},{60,10.76,9.54,.93},{63.41,8.72,8.39,1.14},{65,7.3,7.41,.89},{65.54,6.42,6.33,1.13},{65.33,5.96,5.73,1.31},{63.71,5.28,5.19,1.33}},cloth.dim(.74),66,4,.19);
  collar(b,cloth,-1,id);collar(b,cloth,1,id);
  patch(74,18,cloth.dim(.48f),[&](float u,float v){
   float q=TAU*u;
   float y=31.18f+5.13f*v+.51f*cosf(q*2-.94f)+.32f*sinf(q*3+v);
-  return b(jacket(q,y)+V{sinf(q),0,cosf(q)}*(1.43f+.29f*billow(13*v+sin(q*3))));},true);
+  return b(jacket(q,y,id)+V{sinf(q),0,cosf(q)}*(1.43f+.29f*billow(13*v+sin(q*3))));},true);
  if(id!=2)mantle(b,id);
  anchorSurface(start,b);
 }
@@ -412,7 +482,8 @@ void guest(int id){
  float move=take.offer,breath=take.breath,turn=take.turn;
  // Keep the weave centred on the pelvis while the chest rotates.
  size_t hem=vert.size();
- robe(body,right?russet:jade,id);
+ float swallow=pulse(right?54.331f:52.875f,.142f)+.29f*take.e.jaw+.066f*breath;
+ robe(body,right?russet:jade,id,head,swallow);
  Axis hips=world.at(body.p,s*1.11f);
  for(size_t i=hem;i<vert.size();++i){
   auto& v=vert[i];
@@ -439,9 +510,10 @@ void guest(int id){
    V sharp=head({-s*1.26f,0,8.29f});
    lens.param.z=dot(sharp-lens.eye,lens.f);
  }
- V shoulder=body({-s*18.92f,52.8,1.6}),other=body({s*18.9f,52.5f,1.3f});
+ float breadth=right?17.96f:17.11f;
+ V shoulder=body({-s*breadth,51.9,1.6}),other=body({s*breadth,51.6f,1.3f});
  Material cloth=right?russet:jade;
- V elbow=body({-s*24.6f,22.2,12});
+ V elbow=body({-s*(breadth+4.68f),22.2,12});
  V far=body({s*15,23.2,26});
  if(!right){
   // Abort a sip. The full cup stays level for ten frames; the elbow folds
@@ -467,7 +539,7 @@ void guest(int id){
   V wrist=mix(body({20,19.3f+13*palm,30+6*palm}),corner,reach);
   sleeve(shoulder,elbow+V{0,-7*reach,18*reach},wrist,cloth);
   offerHand(wrist,{-.171f,-.22f,1},-1);
-  sleeve(other,body({-26,22,16}),far,cloth);
+  sleeve(other,body({-23.8f,22,16}),far,cloth);
   offerHand(far,{-.49,-.13,.92},1);
  }
 }
@@ -477,20 +549,33 @@ void boy(){
  float delight=hold(54.2,55.91,57.42,59.4);
  float settle=stepAt(58.56,60.);
  float k=sin(T*3.3f)*.02f;
- Axis body=world.at({-3,1.35,-43},.099f,.21f+check*.108f-lookUp*.16f+.123f*settle+k).scaled(.72);
+ // Shorter seated trunk, a proportionally larger cranium and a narrow
+ // shoulder girdle. Lean in from the hips to reach the kettle.
+ Axis body=world.at({-3,1.35,-40.8f},.099f,.18f+check*.112f-lookUp*.139f+.119f*settle+k).scaled(.664f);
  robe(body,indigo,2);
- V hc=body({0,75.42f+delight*.56f,2});
+ V hc=body({0,76.31f+delight*.56f+1.86f*check,2});
  Axis head=world.at(hc,.11f+.05f*lookUp-.61f*pulse(53.49,.28),.33f+.18f*check-.401f*lookUp+.246f*settle+k,.085f-.224f*lookUp).scaled(.86);
  Acting e;e.brow=pulse(54.21,.47);e.smile=.68f*delight;e.blink=lids({48.91,51.98,53.78,56.7,61.05,65.88});e.gaze=.11f-.6f*pulse(53.39,.27f)-.41f*pulse(57.328,.493);e.up=-.38f+.67f*lookUp-.5f*settle;
  e.cheek=.73f*e.smile; e.skew=-.32f; e.arch=.27f*check;
  size_t start=vert.size();
  Face{head,2,e}.draw();
  anchorSurface(start,head);
- V w=mix(V{22,23,-13},V{8.46f,45.31f,-.771f},check);
- sleeve(body({19,51,0}),body({38,32+1*check,32}),w,indigo,.72);
+ // The towel stays on the handle. Solve the bent arm in the plane
+ // from the shoulder to the grip, with an outward and downward pole.
+ V w=mix(V{16.8f,20.7f,-16.1f},V{8.46f,45.31f,-.771f},check);
+ V shoulder=body({14.67f,49.35f,1.29f});
+ V reach=w-shoulder;
+ float distance=sqrtf(dot(reach,reach));
+ V dir=reach/distance;
+ V pole={.74f+1.76f*sm(.24f,.76f,check),-1.f,-.19f};
+ V bend=un(pole-dir*dot(dir,pole));
+ float along=(sq(distance)+sq(19.84f)-sq(18.63f))/(2*distance);
+ V elbow=shoulder+dir*along+bend*sqrtf(max(0.f,sq(19.84f)-sq(along)));
+ sleeve(shoulder,elbow,w,indigo,.54f,true);
  weave::towel(w,check);
- V v=body({-23,22,29});sleeve(body({-19,52,0}),body({-32,29,11}),v,indigo,.72);
- offerHand(v,{-1,-.57,.91},1,.66);
+ V v=body({-20.1f,25.6f,27.6f});
+ sleeve(body({-14.67f,49.14f,1.21f}),body({-22.5f,24.4f,7.3f}),v,indigo,.535f);
+ offerHand(v,{-.37f,-.52f,.89f},1,.55f);
 }
 // Reverse angle. A returned bow and the cuff that identifies the traveller.
 void traveller(){
