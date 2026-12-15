@@ -9,10 +9,12 @@ struct Performance {
 };
 float wordShape(){
  // 湖 中 焉 得 更 有 此 人. Rounded vowels and the jaw have different leads.
- return key({{55.08,.04},{55.20,.25},{55.29,.44},{55.387,.095},{55.50,.48},
-   {55.61,.21},{55.79,.80},{55.905,.055},{56.006,.49},{56.09,.07},
-   {56.18,.63},{56.29,.29},{56.375,.46},{56.48,.11},{56.56,.045},
-   {56.634,.23},{56.709,.10},{56.83,.55},{56.923,.34},{57.06,.03},{57.21,0}});
+ // Keep the centres of the eight vowels on the original reading. Short
+ // consonants release the jaw only part way, particularly between 更 and 有.
+ return key({{55.08,0},{55.20,.245},{55.29,.386},{55.387,.093},{55.50,.459},
+   {55.61,.257},{55.79,.785},{55.905,.089},{56.006,.46},{56.09,.146},
+   {56.18,.613},{56.29,.325},{56.375,.451},{56.48,.12},{56.56,.049},
+   {56.634,.214},{56.709,.133},{56.83,.58},{56.923,.378},{57.06,.052},{57.21,0}});
 }
 Performance playGuest(int id){
  const bool senior=id==1;
@@ -29,9 +31,6 @@ Performance playGuest(int id){
  const float halfturn=senior?0:hold(53.582,53.941,54.52,54.99);
  const float catchAir=senior?pulse(54.23,.145):pulse(52.756,.196);
  const float welcome=senior?hold(54.23,54.683,55.58,57.63):hold(52.901,53.437,54.65,55.24);
- const float grin=senior?(1.04f*welcome+.12f*pulse(53.81,.19)+.72f*offer):
-      (.93f*welcome+.763f*hold(54.738,55.108,56.39,57.05)+1.f*hold(56.343,56.91,57.78,58.54));
- const float cheek=senior?hold(54.295,54.632,55.83,57.86):hold(53.033,53.511,54.86,55.4);
  const float settle=hold(62.9,63.5,66.54,67.9);
  const float laugh=senior?pulse(54.648,.146)+.42f*pulse(54.918,.102):.54f*pulse(53.393,.183);
  const float invite=senior?0:hold(55.416,55.894,56.15,56.73);
@@ -59,22 +58,62 @@ Performance playGuest(int id){
  V neck=body({0,68.26f+1.63f*id+.207f*breathe+.49f*catchAir-.48f*bow,1.67f});
  Axis head=world.at(neck,yaw,pitch,roll).at({0,6.29f,1.34f});
  Acting e;
- e.smile=sat(grin+.14f*laugh+.17f*invite+settle*(senior?.52f:.62f)+.085f*nod+.044f);
- e.skew=senior?-.33f-.54f*pulse(54.42,.24):.18f+.68f*pulse(53.135,.238)+.49f*pulse(56.32,.31);
- e.arch=senior?-.19f-.68f*pulse(54.119,.25):.15f+.75f*pulse(52.71,.264)-.31f*invite;
- e.brow=senior?.81f*pulse(54.15,.212)+.21f*welcome+.209f*bow:
-       .99f*pulse(52.738,.247)+.21f*welcome+.50f*pulse(55.266,.186)
-       +.74f*pulse(55.783,.154)+.49f*pulse(56.29,.164)+.27f*pulse(56.841,.124);
+ // The gaze arrives first. The brows linger as one corner starts to
+ // turn, then the cheek catches up with the smile as the jaw releases.
+ if(senior){
+  // He catches the younger man's glance, finds the newcomer and laughs
+  // on an exhale. The smaller second breath lands as the palm turns up.
+  e.smile=key({{53.64,.08},{53.91,.165},{54.17,.039},{54.33,.22},
+               {54.655,.962},{54.808,.84},{54.957,.921},{55.372,.58},
+               {56.12,.42},{57.23,.722},{58.72,.34},{59.33,.08}});
+  e.skew=-.08f-.63f*pulse(54.415,.187)-.23f*pulse(54.94,.16);
+  e.arch=-.06f-.61f*pulse(54.096,.21)+.24f*pulse(54.703,.174);
+  e.brow=.81f*hold(53.935,54.189,54.287,54.624)+.14f*welcome
+        +.23f*pulse(54.941,.13)+.22f*pulse(57.172,.31);
+  e.cheek=.15f*e.smile+.68f*hold(54.395,54.711,54.748,55.192)
+         +.19f*pulse(54.965,.094)+.26f*hold(55.07,55.37,55.66,56.62)+.35f*offer;
+  e.squint=.99f*pulse(54.739,.118)+.21f*pulse(54.973,.091);
+  e.open=.312f*pulse(54.246,.171)+.097f*welcome+.597f*pulse(54.66,.165)
+        +.336f*pulse(54.907,.092)+.095f*offer;
+  e.round=.253f*pulse(54.221,.189);
+  // Only the second guest briefly squeezes his eyes shut. Open them
+  // before the second breath so we see him return the invitation.
+  e.blink=lids({48.86,53.438,55.647,57.39,63.03,64.41,66.52})
+         +hold(54.596,54.734,54.761,54.909);
+ }else{
+  // Pause with the cup raised. His lips part on the intake of breath,
+  // close briefly in recognition, then open into the shared smile.
+  e.smile=key({{52.35,.06},{52.698,.021},{52.958,.209},{53.114,.473},{53.34,.961},
+               {53.474,.921},{53.785,.56},{54.316,.691},{54.875,.43},
+               {55.223,.225},{55.536,.452},{55.852,.74},{56.324,.328},
+               {56.58,.597},{56.953,.893},{57.31,.621},{57.734,.827},
+               {58.685,.382},{59.4,.06}});
+  e.skew=.081f+.611f*pulse(53.068,.214)+.208f*pulse(53.64,.182)
+        -.29f*pulse(55.71,.286)+.38f*pulse(56.601,.252);
+  e.arch=.08f+.68f*pulse(52.617,.242)-.22f*pulse(53.39,.193)
+        -.44f*pulse(55.754,.239)+.39f*pulse(56.221,.183);
+  e.brow=.916f*hold(52.371,52.695,52.819,53.219)+.231f*welcome
+        +.273f*pulse(53.661,.108)+.471f*pulse(55.229,.216)
+        +.683f*pulse(55.738,.177)+.445f*pulse(56.177,.157)+.363f*pulse(56.799,.181)
+        +.203f*hold(55.077,55.372,57.82,58.394)+.301f*pulse(57.615,.321);
+  e.cheek=.197f*e.smile+.669f*hold(53.054,53.418,53.482,53.807)
+         +.238f*hold(53.591,53.801,54.664,55.228)+.366f*pulse(55.895,.245)
+         +.501f*pulse(56.983,.274)+.315f*offer;
+  e.squint=.506f*pulse(53.433,.12)+.18f*pulse(55.94,.131)+.285f*pulse(56.964,.146);
+  e.open=.287f*pulse(52.753,.166)+.07f*welcome+.393f*pulse(53.37,.189)
+        +.137f*pulse(54.391,.192)+.193f*pulse(54.969,.106)+talk
+        +.127f*offer+.131f*pulse(57.641,.143);
+  // Round ahead of 湖 and 中, release fully on 焉. Keep eye contact
+  // through the question. His next blink coincides with the offered hand.
+  e.round=.208f*catchAir+.768f*hold(55.014,55.196,55.288,55.469)
+         +.596f*pulse(55.498,.109)+.541f*pulse(56.392,.126);
+  e.blink=lids({48.291,51.84,54.237,57.196,63.1,65.717,67.05});
+ }
+ // Let the smile return more quietly when they introduce themselves.
+ e.smile+=settle*(senior?.35f:.40f)+.15f*nod;
  e.brow+=.16f*settle-.085f*nod;
- if(!senior)e.brow+=.22f*hold(55.07,55.39,57.91,58.33)+.28f*pulse(57.59,.29);
- e.cheek=min(1.18f,.88f*cheek+.26f*laugh+.4f*offer+.39f*settle+.43f*invite+.27f*e.smile);
- e.squint=senior?.76f*pulse(54.681,.119)+.46f*bow:.48f*pulse(53.46,.163)+.27f*invite+.45f*pulse(56.91,.163);
- e.open=senior?.196f*catchAir+.115f*welcome+.58f*laugh+.084f*bow+.22f*offer:
-       .189f*catchAir+.11f*welcome+.59f*laugh+talk+.08f*pulse(56.91,.15)+.277f*offer+.118f*pulse(57.641,.143);
- e.open+=.15f*settle+.078f*nod;
- e.round=senior?.26f*catchAir:.18f*catchAir+.83f*hold(55.086,55.233,55.466,55.68)+.59f*pulse(56.417,.109);
- e.blink=senior?lids({48.86,53.438,55.647,57.39,63.03,64.41,66.52}):
-                lids({48.291,51.84,54.237,56.066,57.196,63.1,65.717,67.05});
+ e.cheek+=.301f*settle+.16f*nod;
+ e.open+=.096f*settle+.073f*nod;
  // Each pair of pupils is driven in head space. During the shared glance,
  // they independently find the other guest, not their mirror in the lens.
  V visitor={-5+12*stepAt(54.64,55.913),112-5*stepAt(55.85,57.14),155-13*stepAt(54.4,56.91)};
@@ -90,7 +129,7 @@ Performance playGuest(int id){
  // A short second fixation, first at the hat and then at the face.
  e.gaze+=s*(.038f*pulse(senior?54.14:52.655,.065)-.043f*hold(55.65,55.715,55.92,56.12));
  e.up+=.035f*pulse(senior?54.074:52.473,.106)-.034f*nod;
- // The outer hairs follow the jaw with a little delay. The sign of the
+ // The free locks trail the head by a few frames. The sign of the
  // first swing is the reverse of the head turn. Damp it on the return.
  float t=senior?54.259f:52.686f;
  float drag=s*(1.02f*pulse(t,.119f)-.512f*pulse(t+.21f,.117f)+.162f*pulse(t+.38f,.13f));

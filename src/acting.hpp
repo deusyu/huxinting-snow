@@ -429,10 +429,11 @@ void guest(int id){
  anchorSurface(start,head);
  for(size_t i=start;i<vert.size();++i){
   auto& v=vert[i];
-  if(v.local.w==HAIR && v.local.z>5 && v.local.y< -8.8f)
-   v.p+=take.lag*sm(-8.8f,right?-15.21f:-12.68f,v.local.y);
+  // Only the long free tips move after the skull has stopped.
+  if(!right && v.local.w==HAIR && v.local.z>3.9f && abs(v.local.x)>5.66f)
+   v.p+=take.lag*(.39f*sm(.25f,-4.85f,v.local.y));
  }
- // Follow the plane of the eyes through the lean, not the tip of the beard.
+ // Follow the plane of the eyes through the lean.
  if((!right&&((T>=52.25&&T<53.79)||(T>=55.08&&T<57.083)||(T>=65.08&&T<67.25)))||
     (right&&((T>=53.79&&T<55.08)||(T>=63.25&&T<65.08)))){
    V sharp=head({-s*1.26f,0,8.29f});
